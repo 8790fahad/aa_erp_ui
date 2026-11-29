@@ -2178,7 +2178,7 @@ function MakeSale() {
     (tab, query) =>
       new Promise((resolve) => {
         const q = String(query || "").trim();
-        if (!activeBusiness?.id || q.length < 1) {
+        if (!activeBusiness?.id || q.length < 3) {
           resolve([]);
           return;
         }
@@ -2206,7 +2206,7 @@ function MakeSale() {
     (tab, query) => {
       const q = String(query || "").trim();
       const bucket = tab === "services" ? "services" : "products";
-      if (!activeBusiness?.id || q.length < 1) {
+      if (!activeBusiness?.id || q.length < 3) {
         if (bucket === "services") setLineServiceOptions([]);
         else setLineProductOptions([]);
         setLineSearchLoading(false);
@@ -6479,10 +6479,10 @@ function MakeSale() {
                                   key={`invoice-line-account-${i}-${cart.length}-${rowTab}`}
                                   id={`invoice-line-account-${i}`}
                                   isLoading={lineSearchLoading}
-                                  minLength={1}
-                                  delay={250}
+                                  minLength={3}
+                                  delay={500}
                                   useCache={false}
-                                  promptText="Type to search items"
+                                  promptText="Type at least 3 characters"
                                   searchText="Searching…"
                                   emptyLabel="No items found"
                                   onSearch={(q) => searchLineItems(rowTab, q)}
