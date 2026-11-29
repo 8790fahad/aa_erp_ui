@@ -2196,7 +2196,10 @@ function MakeSale() {
               ),
             );
           },
-          () => resolve([]),
+          (err) => {
+            console.error("Item search failed:", err);
+            resolve([]);
+          },
         );
       }),
     [activeBusiness?.id, mapCatalogRow],
