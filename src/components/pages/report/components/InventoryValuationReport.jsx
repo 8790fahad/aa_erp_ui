@@ -47,7 +47,12 @@ function valuationMethodLabel(method) {
   return method || "";
 }
 
-function costPriceModeLabel() {
+function costPriceModeLabel(mode) {
+  const raw = String(mode || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[_-]+/g, " ");
+  if (raw === "PURCHASE" || raw === "PURCHASE PRICE") return "Purchase price";
   return "Batch cost";
 }
 
@@ -145,7 +150,7 @@ export default function InventoryValuationReport() {
 
   const [asOfDate, setAsOfDate] = useState(moment().format("YYYY-MM-DD"));
   const [valuationMethod, setValuationMethod] = useState("BATCH");
-  const [costPriceMode, setCostPriceMode] = useState("BATCH");
+  const [costPriceMode, setCostPriceMode] = useState("PURCHASE");
   const [warehouseId, setWarehouseId] = useState("");
   const [productSku, setProductSku] = useState("");
   const [category, setCategory] = useState("");
@@ -614,6 +619,7 @@ export default function InventoryValuationReport() {
                     onChange={(e) => setCostPriceMode(e.target.value)}
                     className="h-10 rounded border border-gray-300 bg-white px-3 text-sm"
                   >
+                    <option value="PURCHASE">Purchase price</option>
                     <option value="BATCH">Batch cost</option>
                   </select>
                 </div>
