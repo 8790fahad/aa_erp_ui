@@ -1194,6 +1194,7 @@ function MakeSale() {
   const [lineServiceOptions, setLineServiceOptions] = useState([]);
   const [lineSearchLoading, setLineSearchLoading] = useState(false);
   const lineSearchReq = useRef({ products: 0, services: 0 });
+  const lineSearchAbort = useRef({ products: null, services: null });
   // Multiple branches can be selected; one credit sale is created per branch.
   // The first selected branch is the "primary" one that drives stock loading,
   // item selection and the line/card display.
@@ -2178,10 +2179,14 @@ function MakeSale() {
     (tab, query) =>
       new Promise((resolve) => {
         const q = String(query || "").trim();
+        const bucket = tab === "services" ? "services" : "products";
         if (!activeBusiness?.id || q.length < 3) {
           resolve([]);
           return;
         }
+        lineSearchAbort.current[bucket]?.abort();
+        const ac = new AbortController();
+        lineSearchAbort.current[bucket] = ac;
         const encoded = encodeURIComponent(q);
         const path =
           tab === "services"
@@ -2197,9 +2202,12 @@ function MakeSale() {
             );
           },
           (err) => {
+            if (err?.name === "AbortError") return;
             console.error("Item search failed:", err);
             resolve([]);
           },
+          undefined,
+          { signal: ac.signal },
         );
       }),
     [activeBusiness?.id, mapCatalogRow],
@@ -2210,6 +2218,8 @@ function MakeSale() {
       const q = String(query || "").trim();
       const bucket = tab === "services" ? "services" : "products";
       if (!activeBusiness?.id || q.length < 3) {
+        lineSearchAbort.current[bucket]?.abort();
+        lineSearchReq.current[bucket] += 1;
         if (bucket === "services") setLineServiceOptions([]);
         else setLineProductOptions([]);
         setLineSearchLoading(false);
@@ -6484,7 +6494,7 @@ function MakeSale() {
                                   isLoading={lineSearchLoading}
                                   minLength={3}
                                   delay={500}
-                                  useCache={false}
+                                  useCache={true}
                                   promptText="Type at least 3 characters"
                                   searchText="Searching…"
                                   emptyLabel="No items found"

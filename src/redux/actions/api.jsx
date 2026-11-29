@@ -84,11 +84,13 @@ const _fetchApi = (
   success = (f) => f,
   error = (f) => f,
   empty = (f) => f,
+  options = {},
 ) => {
   const token = localStorage.getItem("@@__token");
   fetch(`${apiURL}${url}`, {
     method: "GET",
     headers: { "Content-Type": "application/json", authorization: token },
+    signal: options.signal,
   })
     .then((raw) => raw.json())
     .then((response) => {
@@ -101,6 +103,7 @@ const _fetchApi = (
       }
     })
     .catch((err) => {
+      if (err?.name === "AbortError") return;
       notifyNetworkError(err);
       error(err);
     });

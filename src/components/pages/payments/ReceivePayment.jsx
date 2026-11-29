@@ -2882,21 +2882,32 @@ export default function ReceivePayment() {
   }, []);
 
   useEffect(() => {
-    if (!editInvoiceOpen || !editInvoiceSale || !activeBusiness?.id) return;
-    if (editProductOptions.length) return;
-    _fetchApi(
-      `/account/get-ready-for-sales/${activeBusiness.id}?includeStopped=1`,
-      (res) => {
-        setEditProductOptions(res?.results || []);
-      },
-      () => setEditProductOptions([]),
-    );
-  }, [
-    editInvoiceOpen,
-    editInvoiceSale,
-    activeBusiness?.id,
-    editProductOptions.length,
-  ]);
+    if (!editInvoiceOpen || !editInvoiceSale || !activeBusiness?.id) {
+      return undefined;
+    }
+    const q = String(editProductQuery || "").trim();
+    if (q.length < 3) {
+      setEditProductOptions([]);
+      return undefined;
+    }
+    const ac = new AbortController();
+    const timer = setTimeout(() => {
+      const encoded = encodeURIComponent(q);
+      _fetchApi(
+        `/account/get-ready-for-sales/${activeBusiness.id}?includeStopped=1&search=${encoded}&limit=30`,
+        (res) => {
+          setEditProductOptions(res?.results || []);
+        },
+        () => setEditProductOptions([]),
+        undefined,
+        { signal: ac.signal },
+      );
+    }, 500);
+    return () => {
+      clearTimeout(timer);
+      ac.abort();
+    };
+  }, [editInvoiceOpen, editInvoiceSale, activeBusiness?.id, editProductQuery]);
 
   const updateEditInvoiceLine = useCallback((key, field, raw) => {
     setEditInvoiceLines((prev) =>
@@ -7054,7 +7065,7 @@ export default function ReceivePayment() {
                     value={editProductQuery}
                     onChange={(e) => setEditProductQuery(e.target.value)}
                     disabled={editInvoiceSaving}
-                    placeholder="Add item — search product name or SKU"
+                    placeholder="Add item — type at least 3 characters"
                     className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[var(--aa-accent)] focus:ring-1 focus:ring-[var(--aa-accent)]"
                   />
                   {editProductQuery.trim() && filteredEditProducts.length ? (
