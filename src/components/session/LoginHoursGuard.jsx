@@ -74,7 +74,7 @@ export default function LoginHoursGuard() {
     }
 
     fetchStatus();
-    pollRef.current = setInterval(fetchStatus, 5000);
+    pollRef.current = setInterval(fetchStatus, 60000);
 
     const onEnded = () => lockSession();
     const onRefresh = () => fetchStatus();
