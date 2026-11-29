@@ -915,6 +915,9 @@ function InvoicePreview() {
       didAutoPrintRef.current = true;
       clearInterval(timer);
       setDidAutoPrint(true);
+      if (isDispatchDoc) {
+        recordPrint("goods_issue");
+      }
       if (showThermalDeliveryOrder) {
         printThermalDeliveryOrder(leaveAutoDispatchPage);
       } else if (isTerminalReceipt && printAll) {
@@ -942,6 +945,8 @@ function InvoicePreview() {
     dispatchUsesComponentPrint,
     showThermalDeliveryOrder,
     leaveAutoDispatchPage,
+    isDispatchDoc,
+    recordPrint,
   ]);
 
   useEffect(() => {
@@ -1826,7 +1831,7 @@ function InvoicePreview() {
               isInvoiceDoc
                 ? closeAfterFirstInvoicePrint
                 : () => {
-                    recordPrint("goods_issue");
+                    if (!autoPrint) recordPrint("goods_issue");
                     leaveAutoDispatchPage();
                   }
             }

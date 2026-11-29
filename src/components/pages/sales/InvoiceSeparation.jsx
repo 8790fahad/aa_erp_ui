@@ -375,17 +375,14 @@ export default function InvoiceSeparation() {
       denyReprint();
       return;
     }
-    const afterPreview = () => {
-      setPrintingId(null);
-      fetchPacks();
-      if (canSeparate) {
-        completeSeparation(pack.sale_code || selected?.sale_code, packs.length);
-      }
-    };
+    if (canSeparate) {
+      completeSeparation(pack.sale_code || selected?.sale_code, packs.length);
+    }
     // Same as Verification: one click opens the page, and that page opens
     // the print dialog. Marking the copy printed does not hold the click.
     openPrintPreview(pack, line);
-    afterPreview();
+    setPrintingId(null);
+    fetchPacks();
     if (alreadyPrinted && !canReprintGoodsIssue) return;
     _postApi(
       "/api/v1/sale-workflows/fulfillment/print",
@@ -396,7 +393,7 @@ export default function InvoiceSeparation() {
         updated_by: user?.id,
       },
       (res) => {
-        if (!res?.success) {
+        if (!res?.success && !res?.already_printed) {
           toast.error(res?.message || "Could not mark this copy printed");
         }
       },
