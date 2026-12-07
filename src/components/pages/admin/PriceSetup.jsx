@@ -96,6 +96,7 @@ export default function PriceSetup({ embedded = false }) {
       limit: "5000",
       sortBy: "name",
       sortOrder: "ASC",
+      costSource: "snapshot",
     });
     _fetchApi(
       `/api/products/list/${activeBusiness.id}?${q.toString()}`,

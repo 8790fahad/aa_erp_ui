@@ -142,8 +142,9 @@ export default function WarehouseRequests() {
   ]);
 
   useEffect(() => {
+    if (listTab !== "history" || !canViewHistory) return;
     fetchHistory();
-  }, [fetchHistory]);
+  }, [fetchHistory, listTab, canViewHistory]);
 
   const fetchOne = useCallback(
     (saleCode) => {
@@ -416,7 +417,7 @@ export default function WarehouseRequests() {
                 variant="outline"
                 onClick={() => {
                   fetchPendingCount();
-                  fetchHistory();
+                  if (listTab === "history") fetchHistory();
                   if (activeCode.current) fetchOne(activeCode.current);
                 }}
                 className="flex items-center gap-2"
