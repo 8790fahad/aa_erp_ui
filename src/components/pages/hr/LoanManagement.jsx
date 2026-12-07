@@ -308,11 +308,10 @@ const LoanManagement = () => {
   };
 
   useEffect(() => {
-    if (facilityId) {
-      if (!isInvestmentPage) {
-        fetchLoans();
-        fetchEmployees();
-      }
+    if (!facilityId) return;
+    if (!isInvestmentPage) {
+      fetchLoans();
+      fetchEmployees();
       fetchChartAccounts();
       fetchLoanSetups();
       fetchBankAccounts();
@@ -322,9 +321,10 @@ const LoanManagement = () => {
 
   useEffect(() => {
     if (!isInvestmentPage || !facilityId) return;
+    const delay = String(searchTerm || "").trim() ? 300 : 0;
     const handle = setTimeout(() => {
       fetchInvestments(investmentPage, searchTerm);
-    }, 300);
+    }, delay);
     return () => clearTimeout(handle);
   }, [isInvestmentPage, facilityId, investmentPage, searchTerm]);
 
@@ -657,6 +657,9 @@ const LoanManagement = () => {
     setShowNewInvestment(true);
     fetchEmployees();
     fetchChartAccounts();
+    fetchLoanSetups();
+    fetchBankAccounts();
+    fetchCashAccounts();
   };
 
   const closeNewInvestment = () => {

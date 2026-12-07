@@ -3,6 +3,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import {
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   FileDown,
   FileSpreadsheet,
   Loader2,
@@ -58,6 +60,8 @@ function Td({ children, align = "left", className = "", ...rest }) {
   );
 }
 
+const PAGE_SIZE = 50;
+
 function fetchInputVatPage({
   facilityId,
   userId,
@@ -89,6 +93,7 @@ function fetchInputVatPage({
           resolve({
             rows: Array.isArray(res.results) ? res.results : [],
             totalCount: parseInt(res.totalCount || 0, 10),
+            periodSummary: res.periodSummary || null,
           });
         } else {
           reject(new Error(res?.message || "Failed to fetch Input VAT"));
@@ -130,6 +135,9 @@ export default function InputVatReport() {
     () => searchParams.get("mode") || "",
   );
   const [rows, setRows] = useState([]);
+  const [page, setPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [periodSummary, setPeriodSummary] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [pdfExporting, setPdfExporting] = useState(false);
@@ -146,14 +154,22 @@ export default function InputVatReport() {
     setLoading(true);
     setError("");
     try {
-      const allRows = await fetchAllInputVatLines({
+      const batch = await fetchInputVatPage({
         facilityId: activeBusiness.id,
         userId: String(userId),
         fromDate,
         toDate,
         search: search.trim(),
+        page,
+        pageSize: PAGE_SIZE,
+        all: false,
+        includeCount: page === 1,
       });
-      setRows(allRows);
+      setRows(batch.rows);
+      if (page === 1) {
+        setTotalCount(batch.totalCount);
+        setPeriodSummary(batch.periodSummary);
+      }
     } catch (e) {
       console.error(e);
       setError("Unable to load Input VAT report");
@@ -162,13 +178,17 @@ export default function InputVatReport() {
     } finally {
       setLoading(false);
     }
-  }, [activeBusiness?.id, userId, fromDate, toDate, search]);
+  }, [activeBusiness?.id, userId, fromDate, toDate, search, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeBusiness?.id, fromDate, toDate]);
 
   useEffect(() => {
     runFetch();
     // Search is applied from Run Report so typing does not re-query bills.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeBusiness?.id, userId, fromDate, toDate]);
+  }, [activeBusiness?.id, userId, fromDate, toDate, page]);
 
   useEffect(() => {
     const next = new URLSearchParams(searchParams);
@@ -196,30 +216,68 @@ export default function InputVatReport() {
   }, [rows, paymentModeFilter]);
 
   const invoiceCount = useMemo(() => {
+    if (!paymentModeFilter && periodSummary?.invoice_count != null) {
+      return parseInt(periodSummary.invoice_count, 10) || 0;
+    }
     const set = new Set(filteredRows.map((r) => r.invoice_no).filter(Boolean));
     return set.size;
-  }, [filteredRows]);
+  }, [filteredRows, paymentModeFilter, periodSummary]);
 
   const totalQty = useMemo(
     () => filteredRows.reduce((s, r) => s + num(r.qty), 0),
     [filteredRows],
   );
-  const totalLineAmount = useMemo(
+  const pageLineAmount = useMemo(
     () => filteredRows.reduce((s, r) => s + num(r.line_total), 0),
     [filteredRows],
   );
-  const totalVatAmount = useMemo(
+  const pageVatAmount = useMemo(
     () => filteredRows.reduce((s, r) => s + num(r.vat_amount ?? r.vat), 0),
     [filteredRows],
   );
+  const totalLineAmount = useMemo(() => {
+    if (!paymentModeFilter && periodSummary?.line_total != null) {
+      return num(periodSummary.line_total);
+    }
+    return filteredRows.reduce((s, r) => s + num(r.line_total), 0);
+  }, [filteredRows, paymentModeFilter, periodSummary]);
+  const totalVatAmount = useMemo(() => {
+    if (!paymentModeFilter && periodSummary?.vat_total != null) {
+      return num(periodSummary.vat_total);
+    }
+    return filteredRows.reduce((s, r) => s + num(r.vat_amount ?? r.vat), 0);
+  }, [filteredRows, paymentModeFilter, periodSummary]);
   const totalInclVat = totalLineAmount + totalVatAmount;
+  const lineCount =
+    !paymentModeFilter && periodSummary?.line_count != null
+      ? parseInt(periodSummary.line_count, 10) || 0
+      : filteredRows.length;
+  const totalPages = Math.max(1, Math.ceil((totalCount || 0) / PAGE_SIZE));
+  const pageFrom = totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const pageTo = Math.min(page * PAGE_SIZE, totalCount || filteredRows.length);
 
   const handleExportExcel = useCallback(async () => {
-    if (!filteredRows.length) {
+    if (!activeBusiness?.id || !userId) {
       toast.error("No rows to export");
       return;
     }
     try {
+      const exportRows = await fetchAllInputVatLines({
+        facilityId: activeBusiness.id,
+        userId: String(userId),
+        fromDate,
+        toDate,
+        search: search.trim(),
+      });
+      const rowsToExport = paymentModeFilter
+        ? exportRows.filter(
+            (r) => formatMode(r.mode_of_payment) === paymentModeFilter,
+          )
+        : exportRows;
+      if (!rowsToExport.length) {
+        toast.error("No rows to export");
+        return;
+      }
       const workbook = new ExcelJS.Workbook();
       const ws = workbook.addWorksheet("Input VAT");
       const headers = [
@@ -265,7 +323,7 @@ export default function InputVatReport() {
       });
       r++;
 
-      filteredRows.forEach((row) => {
+      rowsToExport.forEach((row) => {
         const vat = num(row.vat_amount ?? row.vat);
         const line = num(row.line_total);
         const values = [
@@ -304,7 +362,15 @@ export default function InputVatReport() {
       console.error(e);
       toast.error("Could not generate Excel");
     }
-  }, [filteredRows, activeBusiness, periodLabel, fromDate, toDate]);
+  }, [
+    activeBusiness,
+    userId,
+    periodLabel,
+    fromDate,
+    toDate,
+    search,
+    paymentModeFilter,
+  ]);
 
   const handleExportPdf = useCallback(async () => {
     const el = reportExportRef.current;
@@ -378,7 +444,8 @@ export default function InputVatReport() {
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
-                    runFetch();
+                    if (page !== 1) setPage(1);
+                    else runFetch();
                   }
                 }}
                 placeholder="Bill, supplier, item…"
@@ -402,8 +469,11 @@ export default function InputVatReport() {
                 ))}
               </select>
             </div>
-            <Button
-              onClick={runFetch}
+              <Button
+              onClick={() => {
+                if (page !== 1) setPage(1);
+                else runFetch();
+              }}
               disabled={loading || !activeBusiness?.id}
               className="bg-[var(--aa-navy)] hover:bg-[var(--aa-navy-hover)] text-white"
             >
@@ -415,7 +485,7 @@ export default function InputVatReport() {
                   type="button"
                   variant="outline"
                   className="border-gray-300"
-                  disabled={!filteredRows.length || loading}
+                  disabled={!totalCount || loading}
                 >
                   Export
                   <ChevronDown className="h-4 w-4 shrink-0 opacity-70" />
@@ -488,7 +558,7 @@ export default function InputVatReport() {
             <p className="font-semibold">Input VAT</p>
             <div className="flex flex-wrap gap-4 text-xs sm:text-sm">
               <p>{invoiceCount} bill(s)</p>
-              <p>{filteredRows.length} line(s)</p>
+              <p>{lineCount} line(s)</p>
               <p>
                 Input VAT:{" "}
                 <span className="font-semibold tabular-nums">
@@ -565,13 +635,13 @@ export default function InputVatReport() {
                 {filteredRows.length > 0 && (
                   <tr className="bg-white font-semibold border-t">
                     <td className="py-4 px-6" colSpan={4}>
-                      Total
+                      Page total
                     </td>
                     <Td align="right">{formatNumber1(totalQty)}</Td>
-                    <Td align="right">{formatNumber1(totalLineAmount)}</Td>
-                    <Td align="right">{formatNumber1(totalVatAmount)}</Td>
+                    <Td align="right">{formatNumber1(pageLineAmount)}</Td>
+                    <Td align="right">{formatNumber1(pageVatAmount)}</Td>
                     <Td align="right" className="px-6">
-                      {formatNumber1(totalInclVat)}
+                      {formatNumber1(pageLineAmount + pageVatAmount)}
                     </Td>
                   </tr>
                 )}
@@ -587,6 +657,39 @@ export default function InputVatReport() {
                 )}
               </tbody>
             </table>
+          </div>
+          <div className="no-print flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-6 py-3">
+            <p className="text-sm text-gray-600">
+              {totalCount === 0
+                ? "No lines"
+                : `Showing ${pageFrom}–${pageTo} of ${totalCount}`}
+              {loading ? " · Loading…" : ""}
+            </p>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="border-gray-300"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Previous
+              </Button>
+              <span className="text-sm tabular-nums text-gray-700">
+                {page} / {totalPages}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                className="border-gray-300"
+                disabled={page >= totalPages || loading}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Next
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         </div>
       )}
