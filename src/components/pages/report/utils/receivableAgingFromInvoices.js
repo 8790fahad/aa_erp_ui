@@ -1,13 +1,15 @@
 /**
  * AR aging buckets from outstanding sales invoices (same source as Receive Payment / Previous Invoices).
- * "Current" = not yet past due (by due date) or no due date; 1-30/31-60/61+ = days past due.
- *
- * @param {string} asAtStr - YYYY-MM-DD report date
- * @param {string} [dueStr] - invoice due date
- * @param {string} [fallbackStr] - e.g. transaction_date if due missing
- * @returns {'current'|'d1_30'|'d31_60'|'d61_plus'}
+ * "Current" = not yet past due (by due date) or no due date.
  */
-export function invoiceAgingBucket(asAtStr, dueStr, fallbackStr) {
+import {
+  daysPastDueToBucketKey,
+  emptyAgingMap,
+  agingBucketsFromPeriods,
+  parseAgingPeriods,
+} from "@/utils/agingPeriods";
+
+export function invoiceAgingBucket(asAtStr, dueStr, fallbackStr, periods) {
   const asDay = parseDay(asAtStr);
   if (!asDay) return "current";
 
@@ -16,11 +18,7 @@ export function invoiceAgingBucket(asAtStr, dueStr, fallbackStr) {
   if (!dueDay) return "current";
 
   const daysPastDue = Math.floor((asDay - dueDay) / 86400000);
-  if (daysPastDue < 0) return "current";
-  if (daysPastDue === 0) return "current";
-  if (daysPastDue <= 30) return "d1_30";
-  if (daysPastDue <= 60) return "d31_60";
-  return "d61_plus";
+  return daysPastDueToBucketKey(daysPastDue, periods);
 }
 
 function parseDay(isoLike) {
@@ -31,46 +29,51 @@ function parseDay(isoLike) {
 }
 
 /**
- * @param {Array<Record<string, unknown>>} invoices - outstanding invoice rows from get-outstanding-invoices
+ * @param {Array<Record<string, unknown>>} invoices
  * @param {string} asAtDateStr - YYYY-MM-DD
- * @returns {{ rows: Array<{ customerNo: string; customerName: string; current: number; d1_30: number; d31_60: number; d61_plus: number; total: number }>; totals: { current: number; d1_30: number; d31_60: number; d61_plus: number; total: number } }}
+ * @param {number[]} [periods]
  */
-export function aggregateCustomerAgingFromInvoices(invoices, asAtDateStr) {
+export function aggregateCustomerAgingFromInvoices(
+  invoices,
+  asAtDateStr,
+  periods,
+) {
+  const cutoffs = parseAgingPeriods(periods);
+  const { buckets } = agingBucketsFromPeriods(cutoffs);
+  const empty = emptyAgingMap(cutoffs);
   const map = new Map();
 
   for (const inv of invoices || []) {
     const bal = Number(inv.amount_due ?? inv.balance_due ?? 0);
     if (!Number.isFinite(bal) || bal <= 0) continue;
 
-    const customerNo = String(inv.ref_number ?? inv.customerNo ?? "").trim() || "—";
+    const customerNo =
+      String(inv.ref_number ?? inv.customerNo ?? "").trim() || "—";
     const customerName =
-      String(inv.customer_name ?? inv.customerName ?? "").trim() ||
-      customerNo;
+      String(inv.customer_name ?? inv.customerName ?? "").trim() || customerNo;
 
     const bucket = invoiceAgingBucket(
       asAtDateStr,
       inv.due_date,
       inv.transaction_date,
+      cutoffs,
     );
 
     if (!map.has(customerNo)) {
       map.set(customerNo, {
         customerNo,
         customerName,
-        current: 0,
-        d1_30: 0,
-        d31_60: 0,
-        d61_plus: 0,
+        ...empty,
       });
     }
     const row = map.get(customerNo);
-    row[bucket] += bal;
+    row[bucket] = (row[bucket] || 0) + bal;
   }
 
   const rows = Array.from(map.values())
     .map((r) => ({
       ...r,
-      total: r.current + r.d1_30 + r.d31_60 + r.d61_plus,
+      total: buckets.reduce((sum, b) => sum + (r[b.key] || 0), 0),
     }))
     .sort((a, b) =>
       String(a.customerName).localeCompare(String(b.customerName), undefined, {
@@ -79,15 +82,13 @@ export function aggregateCustomerAgingFromInvoices(invoices, asAtDateStr) {
     );
 
   const totals = rows.reduce(
-    (acc, r) => ({
-      current: acc.current + r.current,
-      d1_30: acc.d1_30 + r.d1_30,
-      d31_60: acc.d31_60 + r.d31_60,
-      d61_plus: acc.d61_plus + r.d61_plus,
-      total: acc.total + r.total,
-    }),
-    { current: 0, d1_30: 0, d31_60: 0, d61_plus: 0, total: 0 },
+    (acc, r) => {
+      const next = { ...acc, total: acc.total + r.total };
+      for (const b of buckets) next[b.key] = (next[b.key] || 0) + (r[b.key] || 0);
+      return next;
+    },
+    { ...empty, total: 0 },
   );
 
-  return { rows, totals };
+  return { rows, totals, buckets };
 }

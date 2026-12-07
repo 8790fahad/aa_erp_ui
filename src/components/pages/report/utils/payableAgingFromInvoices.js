@@ -2,7 +2,14 @@
  * AP aging buckets from outstanding purchase invoices.
  * "Current" = not yet past due (by due date) or no due date.
  */
-export function payableAgingBucket(asAtStr, dueStr, fallbackStr) {
+import {
+  daysPastDueToBucketKey,
+  emptyAgingMap,
+  agingBucketsFromPeriods,
+  parseAgingPeriods,
+} from "@/utils/agingPeriods";
+
+export function payableAgingBucket(asAtStr, dueStr, fallbackStr, periods) {
   const asDay = parseDay(asAtStr);
   if (!asDay) return "current";
 
@@ -11,10 +18,7 @@ export function payableAgingBucket(asAtStr, dueStr, fallbackStr) {
   if (!dueDay) return "current";
 
   const daysPastDue = Math.floor((asDay - dueDay) / 86400000);
-  if (daysPastDue <= 0) return "current";
-  if (daysPastDue <= 30) return "d1_30";
-  if (daysPastDue <= 60) return "d31_60";
-  return "d61_plus";
+  return daysPastDueToBucketKey(daysPastDue, periods);
 }
 
 function parseDay(isoLike) {
@@ -24,7 +28,14 @@ function parseDay(isoLike) {
   return Number.isNaN(t.getTime()) ? null : t.getTime();
 }
 
-export function aggregateSupplierAgingFromInvoices(invoices, asAtDateStr) {
+export function aggregateSupplierAgingFromInvoices(
+  invoices,
+  asAtDateStr,
+  periods,
+) {
+  const cutoffs = parseAgingPeriods(periods);
+  const { buckets } = agingBucketsFromPeriods(cutoffs);
+  const empty = emptyAgingMap(cutoffs);
   const map = new Map();
 
   for (const inv of invoices || []) {
@@ -40,26 +51,24 @@ export function aggregateSupplierAgingFromInvoices(invoices, asAtDateStr) {
       asAtDateStr,
       inv.due_date,
       inv.transaction_date,
+      cutoffs,
     );
 
     if (!map.has(supplierNo)) {
       map.set(supplierNo, {
         supplierNo,
         supplierName,
-        current: 0,
-        d1_30: 0,
-        d31_60: 0,
-        d61_plus: 0,
+        ...empty,
       });
     }
     const row = map.get(supplierNo);
-    row[bucket] += bal;
+    row[bucket] = (row[bucket] || 0) + bal;
   }
 
   const rows = Array.from(map.values())
     .map((r) => ({
       ...r,
-      total: r.current + r.d1_30 + r.d31_60 + r.d61_plus,
+      total: buckets.reduce((sum, b) => sum + (r[b.key] || 0), 0),
     }))
     .sort((a, b) =>
       String(a.supplierName).localeCompare(String(b.supplierName), undefined, {
@@ -68,15 +77,13 @@ export function aggregateSupplierAgingFromInvoices(invoices, asAtDateStr) {
     );
 
   const totals = rows.reduce(
-    (acc, r) => ({
-      current: acc.current + r.current,
-      d1_30: acc.d1_30 + r.d1_30,
-      d31_60: acc.d31_60 + r.d31_60,
-      d61_plus: acc.d61_plus + r.d61_plus,
-      total: acc.total + r.total,
-    }),
-    { current: 0, d1_30: 0, d31_60: 0, d61_plus: 0, total: 0 },
+    (acc, r) => {
+      const next = { ...acc, total: acc.total + r.total };
+      for (const b of buckets) next[b.key] = (next[b.key] || 0) + (r[b.key] || 0);
+      return next;
+    },
+    { ...empty, total: 0 },
   );
 
-  return { rows, totals };
+  return { rows, totals, buckets };
 }

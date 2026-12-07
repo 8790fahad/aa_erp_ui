@@ -387,6 +387,7 @@ export default function InvoiceSeparation() {
     openPrintPreview(pack, line);
     afterPreview();
     if (alreadyPrinted && !canReprintGoodsIssue) return;
+    if (!alreadyPrinted) return;
     _postApi(
       "/api/v1/sale-workflows/fulfillment/print",
       {
@@ -489,6 +490,7 @@ export default function InvoiceSeparation() {
         completeSeparation(code, count || packs.length);
       });
       if (!toMark.length) return;
+      if (pendingCodes.length) return;
       markPacksPrinted(toMark, (failed) => {
         if (failed) toast.error("Some copies could not be marked printed");
       });

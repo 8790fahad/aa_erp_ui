@@ -56,7 +56,7 @@ const VARIANTS = {
     partyLabel: "Supplier",
     balanceLabel: "Advance Balance (₦)",
     helpText:
-      "Supplier advances, including cash paid beyond open bills and not yet used on a purchase.",
+      "Supplier advances, including cash paid beyond open bills, unapplied prepaid, and goods still in transit.",
     exportName: "advance-report",
   },
 };

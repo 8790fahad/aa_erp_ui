@@ -145,6 +145,7 @@ export default function ReceivedFunds() {
   const [rows, setRows] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
   const [reverseOpen, setReverseOpen] = useState(false);
+  const [editReverseItem, setEditReverseItem] = useState(null);
 
   const fetchHistory = useCallback(() => {
     if (!facilityId) return;
@@ -218,10 +219,17 @@ export default function ReceivedFunds() {
 
   const editPayment = (item) => {
     const receiptNo = String(item?.receipt_no || "").trim();
+    const isReverse =
+      item?.direction === "reversed" || /^RD[-_]/i.test(receiptNo);
+    if (isReverse) {
+      setEditReverseItem(item);
+      setReverseOpen(true);
+      return;
+    }
     if (item?.direction !== "received" || !/^AD[-_]/i.test(receiptNo)) {
       toast.message("This payment can't be edited", {
         description:
-          "Only a received deposit (AD-) can be edited. Applied and reversed rows stay as they are.",
+          "Only a received deposit (AD-) or reverse (RD-) can be edited. Applied rows stay as they are.",
       });
       return;
     }
@@ -231,6 +239,16 @@ export default function ReceivedFunds() {
       customerName: item.customer_name || "",
     });
     navigate(`/app/payments/receive-payment/new?${params.toString()}`);
+  };
+
+  const openReverseDialog = () => {
+    setEditReverseItem(null);
+    setReverseOpen(true);
+  };
+
+  const handleReverseOpenChange = (next) => {
+    setReverseOpen(next);
+    if (!next) setEditReverseItem(null);
   };
 
   const printReceipt = (item) => {
@@ -475,7 +493,7 @@ export default function ReceivedFunds() {
               variant="outline"
               size="sm"
               className="h-9"
-              onClick={() => setReverseOpen(true)}
+              onClick={openReverseDialog}
             >
               Reverse Deposit
             </Button>
@@ -631,8 +649,9 @@ export default function ReceivedFunds() {
 
       <ReverseCustomerDeposit
         open={reverseOpen}
-        onOpenChange={setReverseOpen}
+        onOpenChange={handleReverseOpenChange}
         onSuccess={fetchHistory}
+        editItem={editReverseItem}
       />
     </div>
   );

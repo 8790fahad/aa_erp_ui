@@ -18,6 +18,7 @@ import ExcelJS from "exceljs";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import { aggregateCustomerAgingFromInvoices } from "../utils/receivableAgingFromInvoices";
+import { parseAgingPeriods } from "@/utils/agingPeriods";
 import ReceivableAgingSummaryTable from "./ReceivableAgingSummaryTable";
 import BusinessDocumentHeader from "@/components/common/BusinessDocumentHeader";
 
@@ -113,9 +114,19 @@ export default function ReceivableAgingReport() {
     [invoices, customerNameMap],
   );
 
-  const { rows, totals } = useMemo(
-    () => aggregateCustomerAgingFromInvoices(enrichedInvoices, asAtDate),
-    [enrichedInvoices, asAtDate],
+  const agingPeriods = useMemo(
+    () => parseAgingPeriods(activeBusiness?.aging_periods, "receivable"),
+    [activeBusiness?.aging_periods],
+  );
+
+  const { rows, totals, buckets } = useMemo(
+    () =>
+      aggregateCustomerAgingFromInvoices(
+        enrichedInvoices,
+        asAtDate,
+        agingPeriods,
+      ),
+    [enrichedInvoices, asAtDate, agingPeriods],
   );
 
   const handleRunReport = () => {
@@ -130,37 +141,33 @@ export default function ReceivableAgingReport() {
     try {
       const workbook = new ExcelJS.Workbook();
       const ws = workbook.addWorksheet("AR Aging");
+      const colCount = (buckets?.length || 0) + 2;
       ws.columns = [
         { width: 36 },
-        { width: 14 },
-        { width: 14 },
-        { width: 14 },
-        { width: 14 },
-        { width: 16 },
+        ...Array.from({ length: Math.max(colCount - 1, 1) }, () => ({
+          width: 14,
+        })),
       ];
       let r = 1;
-      ws.mergeCells(r, 1, r, 6);
+      ws.mergeCells(r, 1, r, colCount);
       ws.getCell(r, 1).value =
         activeBusiness?.business_name || activeBusiness?.name || "Business";
       ws.getCell(r, 1).font = { bold: true, size: 14 };
       ws.getCell(r, 1).alignment = { horizontal: "center" };
       r++;
-      ws.mergeCells(r, 1, r, 6);
+      ws.mergeCells(r, 1, r, colCount);
       ws.getCell(r, 1).value = "Accounts Receivable Aging Report";
       ws.getCell(r, 1).font = { bold: true, size: 12 };
       ws.getCell(r, 1).alignment = { horizontal: "center" };
       r++;
-      ws.mergeCells(r, 1, r, 6);
+      ws.mergeCells(r, 1, r, colCount);
       ws.getCell(r, 1).value = `As at: ${moment(asAtDate).format("DD/MM/YYYY")}`;
       ws.getCell(r, 1).alignment = { horizontal: "center" };
       r += 2;
 
       const headers = [
         "Customer",
-        "Current",
-        "1-30 days",
-        "31-60 days",
-        "61+ days",
+        ...(buckets || []).map((b) => b.label),
         "Total",
       ];
       headers.forEach((h, i) => {
@@ -178,36 +185,27 @@ export default function ReceivableAgingReport() {
       const numStyle = { numFmt: "#,##0.00" };
       for (const row of rows) {
         ws.getCell(r, 1).value = `${row.customerName} (${row.customerNo})`;
-        ws.getCell(r, 2).value = row.current;
-        ws.getCell(r, 2).numFmt = numStyle.numFmt;
-        ws.getCell(r, 3).value = row.d1_30;
-        ws.getCell(r, 3).numFmt = numStyle.numFmt;
-        ws.getCell(r, 4).value = row.d31_60;
-        ws.getCell(r, 4).numFmt = numStyle.numFmt;
-        ws.getCell(r, 5).value = row.d61_plus;
-        ws.getCell(r, 5).numFmt = numStyle.numFmt;
-        ws.getCell(r, 6).value = row.total;
-        ws.getCell(r, 6).numFmt = numStyle.numFmt;
-        ws.getCell(r, 6).font = { bold: true };
+        (buckets || []).forEach((bucket, i) => {
+          ws.getCell(r, i + 2).value = row[bucket.key];
+          ws.getCell(r, i + 2).numFmt = numStyle.numFmt;
+        });
+        const totalCol = (buckets?.length || 0) + 2;
+        ws.getCell(r, totalCol).value = row.total;
+        ws.getCell(r, totalCol).numFmt = numStyle.numFmt;
+        ws.getCell(r, totalCol).font = { bold: true };
         r++;
       }
       ws.getCell(r, 1).value = "Totals";
       ws.getCell(r, 1).font = { bold: true };
-      ws.getCell(r, 2).value = totals.current;
-      ws.getCell(r, 2).numFmt = numStyle.numFmt;
-      ws.getCell(r, 2).font = { bold: true };
-      ws.getCell(r, 3).value = totals.d1_30;
-      ws.getCell(r, 3).numFmt = numStyle.numFmt;
-      ws.getCell(r, 3).font = { bold: true };
-      ws.getCell(r, 4).value = totals.d31_60;
-      ws.getCell(r, 4).numFmt = numStyle.numFmt;
-      ws.getCell(r, 4).font = { bold: true };
-      ws.getCell(r, 5).value = totals.d61_plus;
-      ws.getCell(r, 5).numFmt = numStyle.numFmt;
-      ws.getCell(r, 5).font = { bold: true };
-      ws.getCell(r, 6).value = totals.total;
-      ws.getCell(r, 6).numFmt = numStyle.numFmt;
-      ws.getCell(r, 6).font = { bold: true };
+      (buckets || []).forEach((bucket, i) => {
+        ws.getCell(r, i + 2).value = totals[bucket.key];
+        ws.getCell(r, i + 2).numFmt = numStyle.numFmt;
+        ws.getCell(r, i + 2).font = { bold: true };
+      });
+      const totalCol = (buckets?.length || 0) + 2;
+      ws.getCell(r, totalCol).value = totals.total;
+      ws.getCell(r, totalCol).numFmt = numStyle.numFmt;
+      ws.getCell(r, totalCol).font = { bold: true };
 
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
@@ -224,7 +222,7 @@ export default function ReceivableAgingReport() {
       console.error(e);
       toast.error("Could not export Excel");
     }
-  }, [rows, totals, activeBusiness, asAtDate]);
+  }, [rows, totals, buckets, activeBusiness, asAtDate]);
 
   const handleExportPdf = useCallback(async () => {
     const el = reportExportRef.current;
@@ -385,6 +383,7 @@ export default function ReceivableAgingReport() {
                   rows={rows}
                   totals={totals}
                   formatCurrency={formatCurrency}
+                  buckets={buckets}
                 />
               )}
             </div>

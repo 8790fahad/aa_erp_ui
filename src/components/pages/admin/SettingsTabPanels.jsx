@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useSelector } from "react-redux";
 import { Col, Row } from "reactstrap";
 import { Copy, Trash2, Loader2, Save } from "lucide-react";
 import moment from "moment";
@@ -46,6 +47,8 @@ import BusinessDocumentHeader, {
   getDocumentHeaderStyle,
   getDocumentPrintInColor,
 } from "@/components/common/BusinessDocumentHeader";
+import AgingPeriodsSettings from "@/components/pages/dashboard/AgingPeriodsSettings";
+import { parseAgingPeriods } from "@/utils/agingPeriods";
 
 function InvoiceNotesSettingsPanel({ activeBusiness, dispatch }) {
   const DEFAULT_IMPORTANT_NOTE =
@@ -573,6 +576,69 @@ function HeaderSettingsPanel({ activeBusiness, dispatch }) {
   );
 }
 
+function AgingPeriodsCard({ activeBusiness, dispatch, kind = "receivable" }) {
+  const [saving, setSaving] = useState(false);
+  const user = useSelector((state) => state.auth.user);
+  const isPayable = kind === "payable";
+
+  const save = (periods) => {
+    if (!activeBusiness?.id) return;
+    setSaving(true);
+    _postApi(
+      `/account/update-aging-periods/${activeBusiness.id}`,
+      {
+        aging_periods: periods,
+        kind,
+        user_id: user?.id || user?.user_id,
+      },
+      (resp) => {
+        setSaving(false);
+        if (resp?.success) {
+          toast.success(
+            isPayable
+              ? "Payable aging periods saved"
+              : "Receivable aging periods saved",
+          );
+          dispatch({
+            type: "UPDATE_BUSINESS_SETTINGS",
+            payload: {
+              business: resp.business || {
+                id: activeBusiness.id,
+                aging_periods: JSON.stringify(periods),
+              },
+            },
+          });
+        } else {
+          toast.error(resp?.message || "Failed to save aging periods");
+        }
+      },
+      (err) => {
+        setSaving(false);
+        toast.error(err?.message || "Failed to save aging periods");
+      },
+    );
+  };
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-5">
+      <AgingPeriodsSettings
+        initialPeriods={parseAgingPeriods(
+          activeBusiness?.aging_periods,
+          kind,
+        )}
+        saving={saving}
+        onSave={save}
+        title={isPayable ? "Payable aging periods" : "Receivable aging periods"}
+        description={
+          isPayable
+            ? "Set how supplier bills are grouped by days past due. Current is bills that are not yet due."
+            : "Set how customer invoices are grouped by days past due. Current is invoices that are not yet due."
+        }
+      />
+    </div>
+  );
+}
+
 export default function SettingsTabPanels({
   tabVisible,
   activeBusiness,
@@ -628,6 +694,13 @@ export default function SettingsTabPanels({
                 chartOfAccount={chartOfAccount}
               />
             </Col>
+            <Col md={12}>
+              <AgingPeriodsCard
+                activeBusiness={activeBusiness}
+                dispatch={dispatch}
+                kind="payable"
+              />
+            </Col>
           </Row>
         </TabsContent>
       )}
@@ -647,6 +720,13 @@ export default function SettingsTabPanels({
                 primaryLabel="Receivable"
                 secondaryLabel="Unearned Deposits Receivable"
                 chartOfAccount={chartOfAccount}
+              />
+            </Col>
+            <Col md={12}>
+              <AgingPeriodsCard
+                activeBusiness={activeBusiness}
+                dispatch={dispatch}
+                kind="receivable"
               />
             </Col>
           </Row>
@@ -1129,7 +1209,7 @@ export default function SettingsTabPanels({
                     <div>
                       <h5 className="mb-0 fw-bold">Marketplace Space Link</h5>
                       <small className="text-muted">
-                        Your unique storefront URL on YAMMUSA GLOBAL FARMS & AGRO ALLIED SERVICES Marketplace
+                        Your unique storefront URL on AA ERPLLIED SERVICES Marketplace
                       </small>
                     </div>
                   </div>

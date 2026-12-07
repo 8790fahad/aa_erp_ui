@@ -958,10 +958,8 @@ export default function CustomDashboard() {
     );
   }, [activeBusiness?.id, getExpensesPeriodDates, getPriorPeriodDates]);
 
-  // Refetch expenses when period changes
-  useEffect(() => {
-    fetchExpensesByPeriod();
-  }, [expensesPeriod, fetchExpensesByPeriod]);
+  // Home dashboard is FinancialOverviewSection only. Skip the unused
+  // expenses / cash-flow / widget API storm that used to block first paint.
 
   // Fetch cash flow data based on selected period
   const fetchCashFlowByPeriod = useCallback(() => {
@@ -993,10 +991,6 @@ export default function CustomDashboard() {
     );
   }, [activeBusiness?.id, getCashFlowPeriodDates]);
 
-  // Refetch cash flow when period changes
-  useEffect(() => {
-    fetchCashFlowByPeriod();
-  }, [cashFlowPeriod, fetchCashFlowByPeriod]);
 
   // Calculate aging buckets from transaction data (accounts receivable/payable)
   // Uses proper accounting date fields: due_date, invoice_date, transaction_date, etc.
@@ -2424,25 +2418,17 @@ export default function CustomDashboard() {
   ]);
 
   useEffect(() => {
-    if (activeBusiness?.id) {
-      fetchDashboardData();
-      // fetchInvoices is now handled within fetchDashboardData
-      getExistingCodes();
-      getBankList();
-    }
-  }, [
-    activeBusiness?.id,
-    range.from,
-    range.to,
-    salesPeriod.from,
-    salesPeriod.to,
-    invoicesPeriod.from,
-    invoicesPeriod.to,
-    arApAsOfDate,
-    fetchDashboardData,
-    getExistingCodes,
-    getBankList,
-  ]);
+    if (!activeBusiness?.id) return;
+    fetchBankAccounts();
+  }, [activeBusiness?.id, fetchBankAccounts]);
+
+  // Chart of accounts + bank list are only needed by the Add Bank modal.
+  // Load them if that modal is opened, not on every dashboard visit.
+  useEffect(() => {
+    if (!isBankModalOpen || !activeBusiness?.id) return;
+    getExistingCodes();
+    getBankList();
+  }, [isBankModalOpen, activeBusiness?.id, getExistingCodes, getBankList]);
 
   // Reset bank accounts pagination when list changes
   useEffect(() => {
@@ -2520,7 +2506,7 @@ export default function CustomDashboard() {
   };
 
   const bankAccountsCard = cardVisibility.bankAccounts && (
-    !loadingBankAccounts ? (
+    loadingBankAccounts ? (
       <BankAccountsCardSkeletonNew />
     ) : (
       <div
@@ -2631,7 +2617,11 @@ export default function CustomDashboard() {
                         <div className="flex min-w-0 flex-1 items-center gap-2">
                           <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[#1a2d5e]">
                             <span className="text-xs font-bold text-white">
-                              {getBankInitials(account.bank_name)}
+                              {getBankInitials(
+                                account.bank_name ||
+                                  account.account_name ||
+                                  account.bank_code,
+                              )}
                             </span>
                           </div>
                           <div className="min-w-0 flex-1">
@@ -2639,7 +2629,9 @@ export default function CustomDashboard() {
                               {account.account_name || "Bank Account"}
                             </div>
                             <div className="truncate text-xs text-gray-500">
-                              {account.bank_name}
+                              {account.bank_name ||
+                                account.bank_code ||
+                                "Bank"}
                             </div>
                           </div>
                         </div>
@@ -2672,8 +2664,8 @@ export default function CustomDashboard() {
           <FinancialOverviewSection
             facilityId={activeBusiness?.id}
             labels={labels}
-            bankAccountsSlot={bankAccountsCard}
             hasProduction={hasProduction}
+            bankAccountsSlot={bankAccountsCard}
           />
         </main>
       </div>

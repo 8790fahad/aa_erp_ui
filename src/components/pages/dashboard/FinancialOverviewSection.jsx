@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
 import {
   ArrowDownLeft,
   ArrowDownRight,
@@ -8,6 +9,7 @@ import {
   FileText,
   Wallet,
   HandCoins,
+  Settings2,
 } from "lucide-react";
 import moment from "moment";
 import { format } from "date-fns";
@@ -24,7 +26,14 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { _fetchApi } from "@/redux/actions/api";
+import { _fetchApi, _postApi } from "@/redux/actions/api";
+import { UPDATE_BUSINESS_SETTINGS } from "@/redux/actions/actionTypes";
+import AgingPeriodsSettings from "./AgingPeriodsSettings";
+import {
+  agingBucketsFromPeriods,
+  parseAgingConfig,
+} from "@/utils/agingPeriods";
+import { toast } from "sonner";
 import { formatNumber1 } from "@/components/router/utilities";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -324,23 +333,27 @@ function openPeriodReport(navigate, path, period) {
   });
 }
 
-const RECV_AGING_COLORS = {
-  current: "#9FE1CB",
-  "1_30": "#5DCAA5",
-  "31_60": "#1D9E75",
-  "61_90": "#0F6E56",
-  "90_plus": "#085041",
-};
+const RECV_AGING_PALETTE = [
+  "#9FE1CB",
+  "#5DCAA5",
+  "#1D9E75",
+  "#0F6E56",
+  "#085041",
+  "#043F33",
+  "#022C22",
+];
 
-const PAY_AGING_COLORS = {
-  current: "#F0997B",
-  "1_30": "#E37F53",
-  "31_60": "#D85A30",
-  "61_90": "#993C1D",
-  "90_plus": "#712B13",
-};
+const PAY_AGING_PALETTE = [
+  "#F0997B",
+  "#E37F53",
+  "#D85A30",
+  "#993C1D",
+  "#712B13",
+  "#5C220F",
+  "#3B1609",
+];
 
-const AGING_BUCKETS = [
+const DEFAULT_AGING_BUCKETS = [
   { key: "current", label: "Current" },
   { key: "1_30", label: "1–30" },
   { key: "31_60", label: "31–60" },
@@ -348,19 +361,21 @@ const AGING_BUCKETS = [
   { key: "90_plus", label: "90+" },
 ];
 
-function AgingBarRows({ aging, colors }) {
-  const amounts = AGING_BUCKETS.map((b) =>
-    parseFloat(aging?.[b.key] || 0),
-  );
+function AgingBarRows({ aging, colors, buckets = DEFAULT_AGING_BUCKETS }) {
+  const amounts = buckets.map((b) => parseFloat(aging?.[b.key] || 0));
   const max = Math.max(...amounts, 1);
   return (
     <div className="space-y-2">
-      {AGING_BUCKETS.map((bucket, i) => {
+      {buckets.map((bucket, i) => {
         const amt = amounts[i];
         const width = Math.round((amt / max) * 100);
+        const color =
+          colors[bucket.key] ||
+          colors[i] ||
+          (Array.isArray(colors) ? colors[i] : "#1D9E75");
         return (
           <div key={bucket.key} className="flex items-center gap-2.5">
-            <span className="w-11 flex-shrink-0 text-xs text-gray-500">
+            <span className="w-14 flex-shrink-0 truncate text-xs text-gray-500">
               {bucket.label}
             </span>
             <div className="h-2 flex-1 overflow-hidden rounded bg-gray-100">
@@ -368,7 +383,7 @@ function AgingBarRows({ aging, colors }) {
                 className="h-full rounded"
                 style={{
                   width: `${width}%`,
-                  backgroundColor: colors[bucket.key],
+                  backgroundColor: color,
                 }}
               />
             </div>
@@ -379,6 +394,33 @@ function AgingBarRows({ aging, colors }) {
         );
       })}
     </div>
+  );
+}
+
+function AgingSettingsButton({ periods, saving, onSave, title }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="rounded-md border border-gray-300 p-1 text-gray-500 hover:bg-white hover:text-gray-800"
+          title={title || "Set aging periods"}
+          aria-label={title || "Set aging periods"}
+        >
+          <Settings2 className="h-3.5 w-3.5" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 p-4">
+        <AgingPeriodsSettings
+          initialPeriods={periods}
+          saving={saving}
+          onSave={(next) => onSave(next)}
+          title={title}
+          compact
+        />
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -955,8 +997,12 @@ export default function FinancialOverviewSection({
   hasProduction = false,
 }) {
   const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const { activeBusiness, user } = useSelector((state) => state.auth);
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState(null);
+  const [savingAging, setSavingAging] = useState(false);
+  const hasOverviewRef = useRef(false);
   const [period, setPeriod] = useState(() => ({
     from: moment().startOf("month").toDate(),
     to: new Date(),
@@ -968,32 +1014,101 @@ export default function FinancialOverviewSection({
 
   const formatDateForAPI = (date) => moment(date).format("DD-MM-YYYY");
 
-  const fetchOverview = useCallback(() => {
+  const agingConfig = useMemo(
+    () => parseAgingConfig(activeBusiness?.aging_periods),
+    [activeBusiness?.aging_periods],
+  );
+  const storedAgingPeriods = agingConfig.receivable;
+  const storedPayableAgingPeriods = agingConfig.payable;
+
+  const fetchOverview = useCallback((periodsOverride) => {
     if (!facilityId) return;
-    setLoading(true);
+    if (!hasOverviewRef.current) setLoading(true);
     const from = formatDateForAPI(period.from);
     const to = formatDateForAPI(period.to);
+    const recv = Array.isArray(periodsOverride)
+      ? periodsOverride
+      : periodsOverride?.receivable || storedAgingPeriods;
+    const pay = periodsOverride?.payable || storedPayableAgingPeriods;
 
     _fetchApi(
-      `/api/dashboard/financial-overview?facilityId=${facilityId}&from=${from}&to=${to}`,
+      `/api/dashboard/financial-overview?facilityId=${facilityId}&from=${from}&to=${to}&agingPeriods=${recv.join(",")}&payableAgingPeriods=${pay.join(",")}`,
       (response) => {
         if (response?.success && response.results) {
+          hasOverviewRef.current = true;
           setOverview(response.results);
         } else {
+          hasOverviewRef.current = false;
           setOverview(null);
         }
         setLoading(false);
       },
       () => {
+        hasOverviewRef.current = false;
         setOverview(null);
         setLoading(false);
       },
     );
-  }, [facilityId, period.from, period.to]);
+  }, [
+    facilityId,
+    period.from,
+    period.to,
+    storedAgingPeriods,
+    storedPayableAgingPeriods,
+  ]);
 
   useEffect(() => {
     fetchOverview();
   }, [fetchOverview]);
+
+  const saveAgingPeriods = (periods, kind = "receivable") => {
+    if (!activeBusiness?.id) return;
+    setSavingAging(true);
+    _postApi(
+      `/account/update-aging-periods/${activeBusiness.id}`,
+      {
+        aging_periods: periods,
+        kind,
+        user_id: user?.id || user?.user_id,
+      },
+      (response) => {
+        setSavingAging(false);
+        if (response?.success) {
+          dispatch({
+            type: UPDATE_BUSINESS_SETTINGS,
+            payload: {
+              business: response.business || {
+                id: activeBusiness.id,
+                aging_periods: JSON.stringify({
+                  receivable:
+                    kind === "payable" ? storedAgingPeriods : periods,
+                  payable:
+                    kind === "payable" ? periods : storedPayableAgingPeriods,
+                }),
+              },
+            },
+          });
+          fetchOverview(
+            kind === "payable"
+              ? { receivable: storedAgingPeriods, payable: periods }
+              : { receivable: periods, payable: storedPayableAgingPeriods },
+          );
+          toast.success(
+            kind === "payable"
+              ? "Payable aging periods saved"
+              : "Receivable aging periods saved",
+          );
+        } else {
+          toast.error(response?.message || "Could not save aging periods");
+        }
+      },
+      (error) => {
+        setSavingAging(false);
+        console.error(error);
+        toast.error("Could not save aging periods");
+      },
+    );
+  };
 
   const kpis = overview?.kpis || {};
   const trend = overview?.profitLossTrend || [];
@@ -1005,6 +1120,14 @@ export default function FinancialOverviewSection({
   const topProducts = overview?.topProducts || {};
   const topCustomers = overview?.topCustomers || {};
   const arAp = overview?.receivablesPayables || {};
+  const agingBuckets =
+    Array.isArray(arAp.agingBuckets) && arAp.agingBuckets.length
+      ? arAp.agingBuckets
+      : agingBucketsFromPeriods(storedAgingPeriods).buckets;
+  const payableAgingBuckets =
+    Array.isArray(arAp.payableAgingBuckets) && arAp.payableAgingBuckets.length
+      ? arAp.payableAgingBuckets
+      : agingBucketsFromPeriods(storedPayableAgingPeriods).buckets;
   const outstanding = overview?.outstandingBills || {};
   const advanceDeposit = overview?.advanceDepositBalances || {};
   const customerDeposits = advanceDeposit.customerDeposits || {
@@ -1398,6 +1521,12 @@ export default function FinancialOverviewSection({
               >
                 View report
               </button>
+              <AgingSettingsButton
+                periods={storedAgingPeriods}
+                saving={savingAging}
+                title="Receivable aging periods"
+                onSave={(next) => saveAgingPeriods(next, "receivable")}
+              />
               <ArApToggle value={recvView} onChange={setRecvView} />
             </div>
           </div>
@@ -1451,7 +1580,8 @@ export default function FinancialOverviewSection({
             >
               <AgingBarRows
                 aging={arAp.receivableAging}
-                colors={RECV_AGING_COLORS}
+                colors={RECV_AGING_PALETTE}
+                buckets={agingBuckets}
               />
             </button>
           )}
@@ -1498,6 +1628,12 @@ export default function FinancialOverviewSection({
               >
                 View report
               </button>
+              <AgingSettingsButton
+                periods={storedPayableAgingPeriods}
+                saving={savingAging}
+                title="Payable aging periods"
+                onSave={(next) => saveAgingPeriods(next, "payable")}
+              />
               <ArApToggle value={payView} onChange={setPayView} />
             </div>
           </div>
@@ -1548,7 +1684,8 @@ export default function FinancialOverviewSection({
             >
               <AgingBarRows
                 aging={arAp.payableAging}
-                colors={PAY_AGING_COLORS}
+                colors={PAY_AGING_PALETTE}
+                buckets={payableAgingBuckets}
               />
             </button>
           )}
@@ -1673,8 +1810,8 @@ export default function FinancialOverviewSection({
           </div>
           <p className="mt-1 mb-3 text-[13px] text-gray-600">
             {supplierAdvances.count || 0} supplier
-            {(supplierAdvances.count || 0) === 1 ? "" : "s"} with prepaid
-            advances
+            {(supplierAdvances.count || 0) === 1 ? "" : "s"} with prepaid or
+            in-transit balances
           </p>
           {(supplierAdvances.parties || []).length === 0 ? (
             <p className="py-2 text-xs text-gray-400">

@@ -558,10 +558,6 @@ export const modules = [
         functionality: [
           "Warehouse Collection",
           "Warehouse Requests",
-          "Make sales",
-          "Invoices",
-          "Sales",
-          "Inventory",
         ],
         subFunctionalities: [
           { title: "Warehouse Collection History" },

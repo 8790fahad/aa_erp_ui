@@ -295,7 +295,9 @@ export default function WarehouseRequests() {
       amount: null,
       pack_line_id: line.id,
       qty_collected: Number(line.qty_collected || 0),
-      done: Number(line.qty_collected || 0) >= Number(line.qty || 0),
+      done:
+        Number(line.qty || 0) > 0.0001 &&
+        Number(line.qty_collected || 0) >= Number(line.qty || 0),
     }));
   }, [selected?.lines]);
 
@@ -317,8 +319,20 @@ export default function WarehouseRequests() {
     return [...map.entries()];
   }, [rows, assignedWarehouses]);
 
+  const collectBlocked = Boolean(selected?.collector_blocked);
+  const collectBlockedReason =
+    selected?.collector_block_reason ||
+    "You printed this invoice at Invoice Separation. Another warehouse staff must collect it.";
+
   const collect = (pack, { collectAll = true, lineIds } = {}) => {
     if (!activeBusiness?.id || !pack) return;
+    if (pack.collector_blocked) {
+      toast.error(
+        pack.collector_block_reason ||
+          "You printed this invoice at Invoice Separation. Another warehouse staff must collect it.",
+      );
+      return;
+    }
     const collectingKey = collectAll
       ? `all-${pack.id}`
       : `line-${pack.id}-${(lineIds || []).join("-")}`;
@@ -357,9 +371,9 @@ export default function WarehouseRequests() {
           toast.error(res.message || "Could not mark collected");
         }
       },
-      () => {
+      (err) => {
         setCollecting(null);
-        toast.error("Could not mark collected");
+        toast.error(err?.message || "Could not mark collected");
       },
     );
   };
@@ -577,7 +591,11 @@ export default function WarehouseRequests() {
                         {selected.workflow.customer_name}
                       </p>
                     ) : null}
-                    {selected.status !== "collected" ? (
+                    {selected.status !== "collected" && collectBlocked ? (
+                      <p className="text-xs text-red-800 mt-2 rounded-md bg-red-50 border border-red-100 px-2.5 py-1.5 max-w-lg">
+                        {collectBlockedReason}
+                      </p>
+                    ) : selected.status !== "collected" ? (
                       <p className="text-xs text-amber-800 mt-2 rounded-md bg-amber-50 border border-amber-100 px-2.5 py-1.5 max-w-lg">
                         Collect exactly the items and quantities on this branch
                         invoice — not items for other branches on the same sale.
@@ -671,6 +689,10 @@ export default function WarehouseRequests() {
                                     <span className="text-xs text-slate-400">
                                       Collected
                                     </span>
+                                  ) : collectBlocked ? (
+                                    <span className="text-xs text-red-600">
+                                      Not you
+                                    </span>
                                   ) : (
                                     <Button
                                       type="button"
@@ -712,14 +734,18 @@ export default function WarehouseRequests() {
                     <Button
                       type="button"
                       disabled={
-                        Boolean(collecting) || remainingCollectRows.length === 0
+                        Boolean(collecting) ||
+                        collectBlocked ||
+                        remainingCollectRows.length === 0
                       }
                       onClick={() => collect(selected, { collectAll: true })}
                       className="bg-orange-600 hover:bg-orange-700"
                     >
                       {collecting === `all-${selected.id}`
                         ? "Updating…"
-                        : remainingCollectRows.length > 1
+                        : collectBlocked
+                          ? "Cannot collect"
+                          : remainingCollectRows.length > 1
                           ? `Collect All (${remainingCollectRows.length})`
                           : remainingCollectRows.length === 1
                             ? "Collect All"

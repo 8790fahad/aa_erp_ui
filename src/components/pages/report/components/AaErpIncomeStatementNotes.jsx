@@ -52,7 +52,7 @@ export default function AaErpIncomeStatementNotes() {
     setError("");
     _postApi(
       "/accounting/income-statement",
-      { facilityId, fromDate, toDate },
+      { facilityId, fromDate, toDate, includeGlEntries: true },
       (response) => {
         setLoading(false);
         if (response.success && response.data) {

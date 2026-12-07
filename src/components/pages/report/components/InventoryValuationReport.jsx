@@ -903,7 +903,7 @@ export default function InventoryValuationReport() {
               <>
                 <p className="text-sm text-gray-600">
                   {layersData.formula?.expression ||
-                    "SUM(receipt qty × unit cost) ÷ SUM(receipt qty). Every quantity received up to this date is included."}
+                    "Remaining stock keeps the cost stored on each unsold receipt. A later purchase is shown on its own line and does not change earlier stock."}
                 </p>
                 {(layersData.byCost || []).length > 0 && (
                   <div className="border rounded">
@@ -974,7 +974,7 @@ export default function InventoryValuationReport() {
                   </p>
                   {(layersData.layers || []).length === 0 ? (
                     <p className="px-3 py-6 text-sm text-gray-500 italic">
-                      No receipts as of this date. The unit cost is the product cost price.
+                      No remaining receipt layers as of this date.
                     </p>
                   ) : (
                     <table className="w-full text-sm">
