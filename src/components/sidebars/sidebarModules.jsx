@@ -28,6 +28,54 @@ export const modules = [
       "manufacturing",
       "contractors",
     ],
+    subFunctionalities: [
+      { title: "Revenue", functionality: ["Dashboard Revenue"] },
+      { title: "COGS", functionality: ["Dashboard COGS"] },
+      { title: "Gross Profit", functionality: ["Dashboard Gross Profit"] },
+      {
+        title: "Operating Expenses",
+        functionality: ["Dashboard Operating Expenses"],
+      },
+      { title: "Net Profit", functionality: ["Dashboard Net Profit"] },
+      { title: "Profit & Loss", functionality: ["Dashboard Profit & Loss"] },
+      {
+        title: "Total Receivable",
+        functionality: ["Dashboard Total Receivable"],
+      },
+      { title: "Total Payable", functionality: ["Dashboard Total Payable"] },
+      {
+        title: "Customer Deposit Balances",
+        functionality: ["Dashboard Customer Deposits"],
+      },
+      {
+        title: "Supplier Advance Balances",
+        functionality: ["Dashboard Supplier Advances"],
+      },
+      {
+        title: "Outstanding Bills",
+        functionality: ["Dashboard Outstanding Bills"],
+      },
+      {
+        title: "Expense Breakdown",
+        functionality: ["Dashboard Expense Breakdown"],
+      },
+      {
+        title: "Bank Accounts",
+        functionality: ["Dashboard Bank Accounts"],
+      },
+      {
+        title: "Top 5 Selling Products",
+        functionality: ["Dashboard Top Products"],
+      },
+      {
+        title: "Top 5 Customers",
+        functionality: ["Dashboard Top Customers"],
+      },
+      {
+        title: "Recent Activity",
+        functionality: ["Dashboard Recent Activity"],
+      },
+    ],
   },
   // Customers moved under Sales
   // {
@@ -483,6 +531,7 @@ export const modules = [
           },
           { title: "Imprest" },
           { title: "Pay Bill" },
+          { title: "Special Invoice Treatment" },
         ],
         access: [
           "services",

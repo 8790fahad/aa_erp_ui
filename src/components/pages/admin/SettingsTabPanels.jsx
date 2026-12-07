@@ -631,8 +631,8 @@ function AgingPeriodsCard({ activeBusiness, dispatch, kind = "receivable" }) {
         title={isPayable ? "Payable aging periods" : "Receivable aging periods"}
         description={
           isPayable
-            ? "Set how supplier bills are grouped by days past due. Current is bills that are not yet due."
-            : "Set how customer invoices are grouped by days past due. Current is invoices that are not yet due."
+            ? "Set overdue day ranges for supplier bills (for example 1-7, 8-15). Current is bills that are not yet due."
+            : "Set overdue day ranges for customer invoices (for example 1-7, 8-15). Current is invoices that are not yet due."
         }
       />
     </div>
@@ -1806,7 +1806,7 @@ export default function SettingsTabPanels({
               <InventoryValMethod
                 code={activeBusiness.inv_ev_m}
                 title="Inventory Valuation"
-                description="Normal uses weighted average or FIFO. Batch by Batch uses each lot's purchase cost."
+                description="Choose AVCO, FIFO, or LIFO for inventory costing."
               />
             </Col>
             <Col md={12}>

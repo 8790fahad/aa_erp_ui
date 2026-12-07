@@ -7,6 +7,7 @@ import { Settings, Check, X, Save } from "lucide-react";
 import { toast } from "sonner";
 import { _postApi } from "@/redux/actions/api";
 import { GiMetalHand } from "react-icons/gi";
+import { formatValuationMethod } from "@/utils/valuationMethod";
 
 const DefaultCostOrValuationSelector = ({
   title = "Default Cost or System Valuation",
@@ -20,7 +21,7 @@ const DefaultCostOrValuationSelector = ({
   const dispatch = useDispatch();
 
   const code = activeBusiness?.default_valuation_source || "default_cost";
-  const invEvM = activeBusiness?.inv_ev_m || "Weighted Average Cost";
+  const invEvM = formatValuationMethod(activeBusiness?.inv_ev_m);
 
   const options = [
     {
@@ -32,9 +33,7 @@ const DefaultCostOrValuationSelector = ({
       value: "system_valuation",
       label: "Use System Valuation Method",
       description:
-        invEvM === "Batch by Batch"
-          ? "Use each batch's purchase cost"
-          : `Use inventory valuation method: ${invEvM}`,
+        `Use inventory valuation method: ${invEvM}`,
     },
   ];
 

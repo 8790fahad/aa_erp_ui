@@ -106,6 +106,23 @@ export const EXPLICIT_ONLY_PRIVILEGES = [
   "Transfer",
   "Imprest",
   "Pay Bill",
+  "Special Invoice Treatment",
+  "Dashboard Revenue",
+  "Dashboard COGS",
+  "Dashboard Gross Profit",
+  "Dashboard Operating Expenses",
+  "Dashboard Net Profit",
+  "Dashboard Profit & Loss",
+  "Dashboard Total Receivable",
+  "Dashboard Total Payable",
+  "Dashboard Customer Deposits",
+  "Dashboard Supplier Advances",
+  "Dashboard Outstanding Bills",
+  "Dashboard Expense Breakdown",
+  "Dashboard Bank Accounts",
+  "Dashboard Top Products",
+  "Dashboard Top Customers",
+  "Dashboard Recent Activity",
   "Edit Invoice",
   "Reprint Goods Issue Note",
   "Invoice Separation History",
@@ -167,6 +184,36 @@ export const EDIT_CUSTOMER_PRIVILEGE = "Edit Customer";
 export const CUSTOMER_OPENING_BALANCE_PRIVILEGE = "Opening balance";
 export const CUSTOMER_DEPOSIT_OPENING_BALANCE_PRIVILEGE =
   "Deposit opening balance";
+export const SPECIAL_INVOICE_TREATMENT_PRIVILEGE =
+  "Special Invoice Treatment";
+
+/** Dashboard financial widgets. Each must be granted on its own. */
+export const DASHBOARD_WIDGET_PRIVILEGES = {
+  revenue: "Dashboard Revenue",
+  cogs: "Dashboard COGS",
+  grossProfit: "Dashboard Gross Profit",
+  operatingExpenses: "Dashboard Operating Expenses",
+  netProfit: "Dashboard Net Profit",
+  profitLoss: "Dashboard Profit & Loss",
+  receivable: "Dashboard Total Receivable",
+  payable: "Dashboard Total Payable",
+  customerDeposits: "Dashboard Customer Deposits",
+  supplierAdvances: "Dashboard Supplier Advances",
+  outstandingBills: "Dashboard Outstanding Bills",
+  expenseBreakdown: "Dashboard Expense Breakdown",
+  bankAccounts: "Dashboard Bank Accounts",
+  topProducts: "Dashboard Top Products",
+  topCustomers: "Dashboard Top Customers",
+  recentActivity: "Dashboard Recent Activity",
+};
+
+export function canSeeDashboardWidget(user, activeBusiness, privilege) {
+  if (isBusinessOwner(user, activeBusiness)) return true;
+  return canAccessPrivileges(
+    [privilege],
+    getUserFunctionalities(user, activeBusiness),
+  );
+}
 
 /** Row actions on Active Customers. Owner and Administrator always pass. */
 export function canUseCustomerRowAction(user, activeBusiness, privilege) {
@@ -456,6 +503,15 @@ export function collectSubFunctionalityTitles(item) {
       (node?.aliases || []).forEach((alias) => {
         const a = String(alias || "").trim();
         if (a) titles.push(a);
+      });
+      const functionality = Array.isArray(node?.functionality)
+        ? node.functionality
+        : node?.functionality
+          ? [node.functionality]
+          : [];
+      functionality.forEach((fn) => {
+        const f = String(fn || "").trim();
+        if (f) titles.push(f);
       });
       if (node?.subFunctionalities?.length) walk(node.subFunctionalities);
     });

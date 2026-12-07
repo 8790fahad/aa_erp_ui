@@ -106,3 +106,76 @@ export function previewAgingLabels(periods) {
     .buckets.map((bucket) => bucket.label)
     .join(" · ");
 }
+
+function toNoonDate(asAtDate) {
+  if (asAtDate instanceof Date && !Number.isNaN(asAtDate.getTime())) {
+    const d = new Date(asAtDate);
+    d.setHours(12, 0, 0, 0);
+    return d;
+  }
+  const s = String(asAtDate || "").slice(0, 10);
+  if (!s) return null;
+  const d = new Date(`${s}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function formatAgingDay(date) {
+  return date.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function shiftDays(asAt, days) {
+  const d = new Date(asAt);
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+function resolveBucketBounds(bucket) {
+  if (!bucket) return null;
+  if (bucket.key === "current" || bucket.maxDays === 0) {
+    return { key: "current", minDays: null, maxDays: 0 };
+  }
+  if (bucket.minDays != null || bucket.maxDays != null) {
+    return bucket;
+  }
+  const key = String(bucket.key || "");
+  if (key.endsWith("_plus")) {
+    const cutoff = parseInt(key, 10);
+    return {
+      key,
+      minDays: Number.isFinite(cutoff) ? cutoff + 1 : 1,
+      maxDays: null,
+    };
+  }
+  const parts = key.split("_");
+  if (parts.length === 2) {
+    const min = parseInt(parts[0], 10);
+    const max = parseInt(parts[1], 10);
+    if (Number.isFinite(min) && Number.isFinite(max)) {
+      return { key, minDays: min, maxDays: max };
+    }
+  }
+  return bucket;
+}
+
+/** Hover text: due-date window for an aging bucket as at a given date. */
+export function agingBucketDateRangeLabel(bucket, asAtDate) {
+  const bounds = resolveBucketBounds(bucket);
+  if (!bounds) return "";
+  const asAt = toNoonDate(asAtDate);
+  if (!asAt) return "";
+
+  if (bounds.key === "current" || bounds.maxDays === 0) {
+    return `Due on or after ${formatAgingDay(asAt)}`;
+  }
+  if (bounds.maxDays == null) {
+    const end = shiftDays(asAt, -(bounds.minDays || 1));
+    return `Due on or before ${formatAgingDay(end)}`;
+  }
+  const from = shiftDays(asAt, -bounds.maxDays);
+  const to = shiftDays(asAt, -bounds.minDays);
+  return `${formatAgingDay(from)} – ${formatAgingDay(to)}`;
+}

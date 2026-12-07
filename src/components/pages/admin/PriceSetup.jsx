@@ -27,6 +27,7 @@ import {
   parseNumberFromFormatted,
   filterJournalAmountInput,
 } from "@/utilities";
+import { formatValuationMethod } from "@/utils/valuationMethod";
 
 const ITEM_TYPES = ["Finished Good", "By-Product", "Resalable"];
 
@@ -76,10 +77,8 @@ export default function PriceSetup({ embedded = false }) {
   const [search, setSearch] = useState("");
   const [savingId, setSavingId] = useState(null);
   const [drafts, setDrafts] = useState({});
-  const [valuationMethod, setValuationMethod] = useState("WAC");
-  const [valuationMethodLabel, setValuationMethodLabel] = useState(
-    "Weighted Average Cost (WAC)"
-  );
+  const [valuationMethod, setValuationMethod] = useState("AVCO");
+  const [valuationMethodLabel, setValuationMethodLabel] = useState("AVCO");
   const [priceSetupPurchaseLoading, setPriceSetupPurchaseLoading] =
     useState(false);
   const [invoicePriceLoading, setInvoicePriceLoading] = useState(false);
@@ -105,14 +104,13 @@ export default function PriceSetup({ embedded = false }) {
         if (resp.success && Array.isArray(resp.data)) {
           setRows(resp.data);
           setDrafts({});
-          if (resp.metrics?.valuation_method) {
-            setValuationMethod(resp.metrics.valuation_method);
-          }
-          if (resp.metrics?.valuation_method_label) {
-            setValuationMethodLabel(resp.metrics.valuation_method_label);
-          } else if (activeBusiness?.inv_ev_m) {
-            setValuationMethodLabel(activeBusiness.inv_ev_m);
-          }
+          const method = formatValuationMethod(
+            resp.metrics?.valuation_method ||
+              resp.metrics?.inv_ev_m ||
+              activeBusiness?.inv_ev_m,
+          );
+          setValuationMethod(method);
+          setValuationMethodLabel(method);
         } else {
           toast.error(resp.message || "Failed to load products");
           setRows([]);
@@ -397,10 +395,7 @@ export default function PriceSetup({ embedded = false }) {
             Valuation method
           </span>
           <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800">
-            {valuationMethodLabel}
-          </span>
-          <span className="font-mono text-[11px] text-slate-400">
-            {valuationMethod}
+            {formatValuationMethod(valuationMethodLabel || valuationMethod)}
           </span>
         </div>
       </div>

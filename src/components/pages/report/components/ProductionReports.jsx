@@ -16,6 +16,10 @@ import { Loader2, FileText, Download, TrendingUp, Package, DollarSign, BarChart3
 import { apiURL } from "@/redux/actions/api";
 import { formatNumber1, formatNaira } from "@/components/router/utilities";
 import useFinancialYear from "@/hooks/useFinancialYear";
+import {
+  VALUATION_METHOD_OPTIONS,
+  toValuationMethodFormValue,
+} from "@/utils/valuationMethod";
 
 const ProductionReports = () => {
   const { user, activeBusiness } = useSelector((state) => state.auth);
@@ -26,7 +30,9 @@ const ProductionReports = () => {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [asOfDate, setAsOfDate] = useState("");
-  const [valuationMethod, setValuationMethod] = useState("FIFO");
+  const [valuationMethod, setValuationMethod] = useState(() =>
+    toValuationMethodFormValue(activeBusiness?.inv_ev_m),
+  );
   const [loading, setLoading] = useState(false);
   const [reportData, setReportData] = useState(null);
   const [reportTotals, setReportTotals] = useState(null);
@@ -39,6 +45,10 @@ const ProductionReports = () => {
     setToDate(defaultToDate);
     setAsOfDate(defaultAsOfDate);
   }, [defaultFromDate, defaultToDate, defaultAsOfDate]);
+
+  useEffect(() => {
+    setValuationMethod(toValuationMethodFormValue(activeBusiness?.inv_ev_m));
+  }, [activeBusiness?.inv_ev_m]);
 
   const reportOptions = [
     {
@@ -411,10 +421,11 @@ const ProductionReports = () => {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="FIFO">FIFO (First In, First Out)</SelectItem>
-                          <SelectItem value="LIFO">LIFO (Last In, First Out)</SelectItem>
-                          <SelectItem value="AVERAGE">Average Cost</SelectItem>
-                          <SelectItem value="BATCH">Batch by Batch</SelectItem>
+                          {VALUATION_METHOD_OPTIONS.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>

@@ -19,6 +19,8 @@ import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import { aggregateSupplierAgingFromInvoices } from "../utils/payableAgingFromInvoices";
 import { parseAgingPeriods } from "@/utils/agingPeriods";
+import AgingSettingsButton from "@/components/pages/dashboard/AgingSettingsButton";
+import useSaveAgingPeriods from "@/hooks/useSaveAgingPeriods";
 import BusinessDocumentHeader from "@/components/common/BusinessDocumentHeader";
 import PayableAgingSummaryTable from "./PayableAgingSummaryTable";
 
@@ -85,6 +87,8 @@ export default function PayableAgingReport() {
     () => parseAgingPeriods(activeBusiness?.aging_periods, "payable"),
     [activeBusiness?.aging_periods],
   );
+  const { saving: savingAging, save: saveAgingPeriods } =
+    useSaveAgingPeriods("payable");
 
   const { rows, totals, buckets } = useMemo(
     () =>
@@ -234,15 +238,25 @@ export default function PayableAgingReport() {
         <div className="max-w-7xl mx-auto space-y-3">
           <div className="bg-gray-100 rounded-lg px-2 py-2 no-print">
             <div className="flex flex-wrap items-end gap-3 justify-between">
-              <div>
-                <label className="text-xs text-gray-600 block mb-1">
-                  As at (aging date)
-                </label>
-                <input
-                  type="date"
-                  className="border rounded px-2 py-2 text-sm bg-white"
-                  value={asAtDate}
-                  onChange={(e) => setAsAtDate(e.target.value)}
+              <div className="flex flex-wrap items-end gap-3">
+                <div>
+                  <label className="text-xs text-gray-600 block mb-1">
+                    As at (aging date)
+                  </label>
+                  <input
+                    type="date"
+                    className="border rounded px-2 py-2 text-sm bg-white"
+                    value={asAtDate}
+                    onChange={(e) => setAsAtDate(e.target.value)}
+                  />
+                </div>
+                <AgingSettingsButton
+                  labeled
+                  periods={agingPeriods}
+                  saving={savingAging}
+                  onSave={saveAgingPeriods}
+                  title="Payable aging periods"
+                  description="Set overdue day ranges (for example 1 up to 30). Current is bills that are not yet due."
                 />
               </div>
               <div className="flex flex-wrap gap-2 items-center">
@@ -347,6 +361,7 @@ export default function PayableAgingReport() {
                   totals={totals}
                   formatCurrency={formatCurrency}
                   buckets={buckets}
+                  asAtDate={asAtDate}
                 />
               )}
             </div>

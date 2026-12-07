@@ -3,6 +3,10 @@ import { useSelector } from "react-redux";
 import { Link, useNavigate } from "react-router-dom";
 import { _fetchApi, _postApi } from "@/redux/actions/api";
 import { formatNumber1, formatNaira } from "@/components/router/utilities";
+import {
+  VALUATION_METHOD_OPTIONS,
+  toValuationMethodFormValue,
+} from "@/utils/valuationMethod";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -38,17 +42,23 @@ function purchaseBillPath(reference) {
 }
 
 function valuationMethodLabel(method) {
-  const raw = String(method || "").trim().toUpperCase();
-  if (raw === "BATCH") return "Batch by batch";
-  if (raw === "SELLING") return "Selling price";
-  if (raw === "AVCO") return "Weighted Average (AVCO)";
-  if (raw === "FIFO") return "FIFO";
-  if (raw === "LIFO") return "LIFO";
-  return method || "";
+  return toValuationMethodFormValue(method);
 }
 
-function costPriceModeLabel() {
-  return "Batch cost";
+function isLayeredValuationMethod(method) {
+  const key = valuationMethodLabel(method);
+  return key === "FIFO" || key === "LIFO";
+}
+
+function valuationMethodHint(method) {
+  const key = valuationMethodLabel(method);
+  if (key === "FIFO") {
+    return "Each remaining purchase amount stays on its own line. Oldest stock is sold first.";
+  }
+  if (key === "LIFO") {
+    return "Each remaining purchase amount stays on its own line. Newest stock is sold first.";
+  }
+  return "One line per product in each store at the average remaining cost.";
 }
 
 function formatCell(value) {
@@ -144,8 +154,9 @@ export default function InventoryValuationReport() {
     business.business_name || business.name || "Company";
 
   const [asOfDate, setAsOfDate] = useState(moment().format("YYYY-MM-DD"));
-  const [valuationMethod, setValuationMethod] = useState("BATCH");
-  const [costPriceMode, setCostPriceMode] = useState("BATCH");
+  const [valuationMethod, setValuationMethod] = useState(() =>
+    toValuationMethodFormValue(activeBusiness?.inv_ev_m),
+  );
   const [warehouseId, setWarehouseId] = useState("");
   const [productSku, setProductSku] = useState("");
   const [category, setCategory] = useState("");
@@ -162,9 +173,15 @@ export default function InventoryValuationReport() {
   const [layersError, setLayersError] = useState("");
   const [layersData, setLayersData] = useState(null);
 
+  useEffect(() => {
+    setValuationMethod(toValuationMethodFormValue(activeBusiness?.inv_ev_m));
+  }, [activeBusiness?.inv_ev_m]);
+
   const openCostLayers = useCallback(
-    (sku, itemName, unitCost) => {
+    (sku, itemName, unitCost, branchId) => {
       if (!facilityId || !asOfDate || !sku) return;
+      const layered = isLayeredValuationMethod(valuationMethod);
+      const layerBranch = warehouseId || branchId;
       setLayersOpen(true);
       setLayersLoading(true);
       setLayersError("");
@@ -182,11 +199,13 @@ export default function InventoryValuationReport() {
           asOfDate,
           sku,
           valuationMethod,
-          costPriceMode,
-          ...(unitCost !== undefined && unitCost !== null && unitCost !== ""
+          ...(layered &&
+          unitCost !== undefined &&
+          unitCost !== null &&
+          unitCost !== ""
             ? { unitCost: Number(unitCost) }
             : {}),
-          ...(warehouseId ? { branchId: Number(warehouseId) } : {}),
+          ...(layerBranch ? { branchId: Number(layerBranch) } : {}),
         },
         (response) => {
           setLayersLoading(false);
@@ -202,7 +221,7 @@ export default function InventoryValuationReport() {
         },
       );
     },
-    [facilityId, asOfDate, warehouseId, valuationMethod, costPriceMode],
+    [facilityId, asOfDate, warehouseId, valuationMethod],
   );
 
   const fetchReport = useCallback(() => {
@@ -218,7 +237,6 @@ export default function InventoryValuationReport() {
         facilityId,
         asOfDate,
         valuationMethod,
-        costPriceMode,
         ...(warehouseId ? { branchId: Number(warehouseId) } : {}),
         ...(productSku ? { sku: productSku } : {}),
         ...(category ? { category } : {}),
@@ -246,7 +264,7 @@ export default function InventoryValuationReport() {
         setError("Could not load inventory valuation report.");
       }
     );
-  }, [facilityId, asOfDate, valuationMethod, costPriceMode, warehouseId, productSku, category]);
+  }, [facilityId, asOfDate, valuationMethod, warehouseId, productSku, category]);
 
   useEffect(() => {
     if (!facilityId) return;
@@ -336,7 +354,7 @@ export default function InventoryValuationReport() {
       wsFG.getCell(r, 1).alignment = { horizontal: "center" };
       r++;
       wsFG.mergeCells(r, 1, r, colCount);
-      wsFG.getCell(r, 1).value = `As of ${moment(asOfDate).format("DD MMMM YYYY")}  |  Method: ${valuationMethodLabel(valuationMethod)}  |  Cost: ${costPriceModeLabel(costPriceMode)}`;
+      wsFG.getCell(r, 1).value = `As of ${moment(asOfDate).format("DD MMMM YYYY")}  |  Method: ${valuationMethodLabel(valuationMethod)}`;
       wsFG.getCell(r, 1).alignment = { horizontal: "center" };
       r += 2;
 
@@ -416,7 +434,7 @@ export default function InventoryValuationReport() {
       wsSummary.getCell(r, 1).alignment = { horizontal: "center" };
       r++;
       wsSummary.mergeCells(r, 1, r, 2);
-      wsSummary.getCell(r, 1).value = `As of ${moment(asOfDate).format("DD MMMM YYYY")}  |  Method: ${valuationMethodLabel(valuationMethod)}  |  Cost: ${costPriceModeLabel(costPriceMode)}`;
+      wsSummary.getCell(r, 1).value = `As of ${moment(asOfDate).format("DD MMMM YYYY")}  |  Method: ${valuationMethodLabel(valuationMethod)}`;
       wsSummary.getCell(r, 1).alignment = { horizontal: "center" };
       r += 2;
 
@@ -458,7 +476,7 @@ export default function InventoryValuationReport() {
       console.error(e);
       toast.error("Could not export Excel");
     }
-  }, [data, businessName, asOfDate, valuationMethod, costPriceMode, warehouseId]);
+  }, [data, businessName, asOfDate, valuationMethod, warehouseId]);
 
   // ── PDF export ────────────────────────────────────────────────────────────
   const handleExportPdf = useCallback(async () => {
@@ -508,11 +526,9 @@ export default function InventoryValuationReport() {
     (sum, item) => sum + (parseFloat(item.selling_amount) || 0),
     0,
   );
-  const isBatchMethod = String(valuationMethod || "").toUpperCase() === "BATCH";
-  const isSellingMethod = String(valuationMethod || "").toUpperCase() === "SELLING";
-  const layersAreBatch =
-    String(layersData?.formula?.method || "").toUpperCase() === "BATCH" ||
-    isBatchMethod;
+  const isLayeredMethod = isLayeredValuationMethod(valuationMethod);
+  const layersAreLayered =
+    isLayeredValuationMethod(layersData?.formula?.method) || isLayeredMethod;
   const layerCostGroups = groupCostRowsByUnitCost(layersData?.byCost);
   const tableHeaders = ["Store", "Product Name", "Qty", "Cost Price", "Selling Price", "Cost Amount", "Selling Amount", "Last Update"];
   const qtyColIndex = 2;
@@ -598,23 +614,11 @@ export default function InventoryValuationReport() {
                     onChange={(e) => setValuationMethod(e.target.value)}
                     className="h-10 rounded border border-gray-300 bg-white px-3 text-sm"
                   >
-                    <option value="BATCH">Batch by batch</option>
-                    <option value="SELLING">Selling price</option>
-                    <option value="AVCO">Weighted Average (AVCO)</option>
-                    <option value="FIFO">FIFO</option>
-                    <option value="LIFO">LIFO</option>
-                  </select>
-                </div>
-                <div className="flex min-w-[14rem] flex-col gap-1">
-                  <label className="text-sm font-semibold text-gray-700">
-                    Cost price
-                  </label>
-                  <select
-                    value={costPriceMode}
-                    onChange={(e) => setCostPriceMode(e.target.value)}
-                    className="h-10 rounded border border-gray-300 bg-white px-3 text-sm"
-                  >
-                    <option value="BATCH">Batch cost</option>
+                    {VALUATION_METHOD_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div className="flex min-w-[12rem] flex-col gap-1">
@@ -737,11 +741,9 @@ export default function InventoryValuationReport() {
                 business={business}
                 title="INVENTORY REPORT"
                 numberLabel={`As of ${formatReportDate(asOfDate)}`}
-                extraLine={`Method: ${valuationMethodLabel(valuationMethod)} · Cost: ${costPriceModeLabel(costPriceMode)}${
-                  isSellingMethod
-                    ? " · valued at the selling price"
-                    : ""
-                }${filterExtra ? ` · ${filterExtra}` : ""}`}
+                extraLine={`Method: ${valuationMethodLabel(valuationMethod)}${
+                  filterExtra ? ` · ${filterExtra}` : ""
+                }`}
                 date={new Date()}
                 dateFormat="dddd, DD MMMM YYYY hh:mm A [GMT]Z"
                 className="mb-0"
@@ -770,13 +772,9 @@ export default function InventoryValuationReport() {
                   <h2 className="text-sm font-bold text-white uppercase tracking-wide">
                     Inventory Report — {fgItems.length} items
                   </h2>
-                  {isSellingMethod || isBatchMethod ? (
-                    <p className="text-xs text-gray-200 mt-0.5">
-                      {isSellingMethod
-                        ? "One line per product in each store. The valuation is the selling amount. Cost price is the purchase price on the product."
-                        : "Each purchase price stays on its own line. The valuation is the cost amount."}
-                    </p>
-                  ) : null}
+                  <p className="text-xs text-gray-200 mt-0.5">
+                    {valuationMethodHint(valuationMethod)}
+                  </p>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm border-collapse">
@@ -798,7 +796,7 @@ export default function InventoryValuationReport() {
                           <tr
                             key={`${group.store}-${item.sku}-${item.cost_per_unit}-${item.branch_id ?? idx}`}
                             className={`border-b border-gray-100 hover:bg-gray-50/80 ${
-                              isBatchMethod && isDifferentBatchCost(item, differentSkuCosts)
+                              isLayeredMethod && isDifferentBatchCost(item, differentSkuCosts)
                                 ? "bg-amber-50"
                                 : ""
                             }`}
@@ -820,6 +818,7 @@ export default function InventoryValuationReport() {
                                     item.sku || item.batch_no,
                                     item.product_name,
                                     item.cost_per_unit,
+                                    item.branch_id,
                                   )
                                 }
                               >
@@ -840,17 +839,12 @@ export default function InventoryValuationReport() {
                     <tfoot className="bg-gray-50 border-t-2 border-gray-400">
                       <tr>
                         <td colSpan={5} className="px-3 py-2 font-bold text-gray-900 text-right border-r border-gray-200">Total</td>
-                        <td className={`px-3 py-2 text-right tabular-nums text-gray-900 border-r border-gray-200 ${isSellingMethod ? "" : "font-bold"}`}>
+                        <td className="px-3 py-2 text-right tabular-nums font-bold text-gray-900 border-r border-gray-200">
                           {formatNaira(visibleTotal)}
-                          {!isSellingMethod ? (
-                            <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Valuation</div>
-                          ) : null}
+                          <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Valuation</div>
                         </td>
-                        <td className={`px-3 py-2 text-right tabular-nums text-gray-900 border-r border-gray-200 ${isSellingMethod ? "font-bold" : ""}`}>
+                        <td className="px-3 py-2 text-right tabular-nums text-gray-900 border-r border-gray-200">
                           {formatNaira(sellingTotal)}
-                          {isSellingMethod ? (
-                            <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Valuation</div>
-                          ) : null}
                         </td>
                         <td className="border-r border-gray-200" />
                       </tr>
@@ -866,7 +860,7 @@ export default function InventoryValuationReport() {
               </div> */}
 
               <div className="mt-2 text-xs text-gray-500 text-right">
-                Generated: {data.reportInfo?.generatedAt} | Method: {valuationMethodLabel(data.reportInfo?.valuationMethod)} | Cost: {costPriceModeLabel(data.reportInfo?.costPriceMode || costPriceMode)}
+                Generated: {data.reportInfo?.generatedAt} | Method: {valuationMethodLabel(data.reportInfo?.valuationMethod)}
               </div>
             </div>
           )}
@@ -908,12 +902,12 @@ export default function InventoryValuationReport() {
                 {(layersData.byCost || []).length > 0 && (
                   <div className="border rounded">
                     <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500 bg-gray-50 border-b">
-                      {layersAreBatch ? "Remaining stock by purchase amount" : "Costs that accumulated"}
+                      {layersAreLayered ? "Remaining stock by purchase amount" : "Costs that accumulated"}
                     </p>
                     <table className="w-full text-sm">
                       <thead className="bg-gray-50 border-b">
                         <tr>
-                          {layersAreBatch ? (
+                          {layersAreLayered ? (
                             <>
                               <th className="px-3 py-2 text-left">Store</th>
                               <th className="px-3 py-2 text-right">Unit cost (₦)</th>
@@ -931,7 +925,7 @@ export default function InventoryValuationReport() {
                         </tr>
                       </thead>
                       <tbody>
-                        {layersAreBatch
+                        {layersAreLayered
                           ? layerCostGroups.map((group) => (
                               <Fragment key={group.costKey}>
                                 {layerCostGroups.length > 1 ? (
@@ -958,7 +952,7 @@ export default function InventoryValuationReport() {
                             ))
                           : layersData.byCost.map((row, idx) => (
                               <tr key={`${row.type}-${row.cost_price}-${idx}`} className="border-b">
-                                <td className="px-3 py-1.5">{formatLayerType(row.type)}</td>
+                                <td className="px-3 py-1.5">{row.warehouse_name || formatLayerType(row.type)}</td>
                                 <td className="px-3 py-1.5 text-right tabular-nums">{formatCell(row.cost_price)}</td>
                                 <td className="px-3 py-1.5 text-right tabular-nums">{formatCell(row.qty)}</td>
                                 <td className="px-3 py-1.5 text-right tabular-nums">{formatCell(row.value)}</td>
@@ -1034,7 +1028,7 @@ export default function InventoryValuationReport() {
                         </tr>
                         <tr>
                           <td colSpan={5} className="px-3 py-2 text-right text-gray-600">
-                            {layersAreBatch
+                            {layersAreLayered
                               ? "Qty on hand × this purchase amount"
                               : "Qty on hand × average cost"}
                           </td>

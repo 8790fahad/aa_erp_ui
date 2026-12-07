@@ -25,6 +25,7 @@ import {
 import { useSelector } from "react-redux";
 import { toast } from "sonner";
 import { Trash2, Settings, FlaskConical, TrendingUp } from "lucide-react";
+import { formatValuationMethod } from "@/utils/valuationMethod";
 
 /* ─── helpers ──────────────────────────────────────────────────────────────── */
 const getKey = (option) =>
@@ -42,7 +43,7 @@ const MixtureModal = ({ isOpen, onClose }) => {
   const [submitting, setSubmitting] = useState(false);
 
   /* valuation settings from business */
-  const valuationMethod = activeBusiness?.inv_ev_m || "Weighted Average Cost";
+  const valuationMethod = formatValuationMethod(activeBusiness?.inv_ev_m);
   const valuationDate = activeBusiness?.valuation_date || "All";
 
   const createEmptyIngredient = () => ({

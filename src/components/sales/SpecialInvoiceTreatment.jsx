@@ -19,6 +19,12 @@ import {
   VERIFICATION_POINT_STATUSES,
   WorkflowStatusBadge,
 } from "@/lib/saleWorkflowStatus.js";
+import {
+  canAccessPrivileges,
+  getUserFunctionalities,
+  isBusinessOwner,
+  SPECIAL_INVOICE_TREATMENT_PRIVILEGE,
+} from "@/lib/access";
 
 const COLLECTION_MODES = [
   {
@@ -145,6 +151,12 @@ export default function SpecialInvoiceTreatment({
   compact = false,
 }) {
   const { activeBusiness, user } = useSelector((state) => state.auth);
+  const canUseSpecialTreatment =
+    isBusinessOwner(user, activeBusiness) ||
+    canAccessPrivileges(
+      [SPECIAL_INVOICE_TREATMENT_PRIVILEGE],
+      getUserFunctionalities(user, activeBusiness),
+    );
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -295,6 +307,8 @@ export default function SpecialInvoiceTreatment({
     if (targetId === "credit") return `Send remaining on ${n} ${noun} to Credit`;
     return `Send ${n} ${noun} to Separation`;
   };
+
+  if (!canUseSpecialTreatment) return null;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

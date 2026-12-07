@@ -9,6 +9,10 @@ import { toast } from "sonner";
 
 import { _postApi } from "@/redux/actions/api";
 import { GiMetalHand } from "react-icons/gi";
+import {
+  VALUATION_METHOD_OPTIONS,
+  toValuationMethodFormValue,
+} from "@/utils/valuationMethod";
 
 const InventoryValMethod = ({
   title = "",
@@ -26,15 +30,7 @@ const InventoryValMethod = ({
   const [isEditingDate, setIsEditingDate] = useState(false);
   const dispatch = useDispatch();
 
-  // Inventory valuation method options
-  const inventoryValMethods = [
-    { value: "Weighted Average Cost", label: "Normal (Weighted Average Cost)" },
-    { value: "FIFO", label: "FIFO (First In, First Out)" },
-    {
-      value: "Batch by Batch",
-      label: "Batch by Batch (use each purchase cost)",
-    },
-  ];
+  const inventoryValMethods = VALUATION_METHOD_OPTIONS;
 
   // Valuation date options
   const valuationDateOptions = [
@@ -49,7 +45,7 @@ const InventoryValMethod = ({
   useEffect(() => {
     if (isEditing) {
       setForm({
-        method: code || activeBusiness?.inv_ev_m || "",
+        method: toValuationMethodFormValue(code || activeBusiness?.inv_ev_m),
         valuation_date: activeBusiness?.valuation_date || "All",
       });
     }
@@ -59,7 +55,7 @@ const InventoryValMethod = ({
     if (isEditingDate) {
       setForm((prev) => ({
         ...prev,
-        method: code || activeBusiness?.inv_ev_m || "",
+        method: toValuationMethodFormValue(code || activeBusiness?.inv_ev_m),
         valuation_date: activeBusiness?.valuation_date || "All",
       }));
     }
@@ -67,8 +63,9 @@ const InventoryValMethod = ({
 
   const handleSubmit = () => {
     // When editing only the date, method comes from activeBusiness
-    const methodToSave =
-      form.method || code || activeBusiness?.inv_ev_m || "";
+    const methodToSave = toValuationMethodFormValue(
+      form.method || code || activeBusiness?.inv_ev_m,
+    );
 
     if (!methodToSave) {
       toast.error("Please select a valuation method");
@@ -118,7 +115,12 @@ const InventoryValMethod = ({
     setForm({});
   };
 
-  const currentMethod = inventoryValMethods.find((i) => i.value === code);
+  const resolvedCode = toValuationMethodFormValue(
+    code || activeBusiness?.inv_ev_m,
+  );
+  const currentMethod = inventoryValMethods.find(
+    (i) => i.value === resolvedCode,
+  );
   const selectedMethod = inventoryValMethods.find(
     (i) => i.value === form.method,
   );
@@ -172,7 +174,7 @@ const InventoryValMethod = ({
           <div>
             <div className="mb-3">
               <Label className="fw-semibold text-gray-700 mb-2">
-                {title} Method
+                Valuation Method
               </Label>
               <select
                 className="form-select w-100"
@@ -181,17 +183,15 @@ const InventoryValMethod = ({
                   setForm((prev) => ({ ...prev, method: e.target.value }))
                 }
               >
-                <option value="">-- Select method --</option>
                 {inventoryValMethods.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
                 ))}
               </select>
-              {form.method === "Batch by Batch" && (
+              {form.method === "AVCO" && (
                 <small className="text-muted d-block mt-2">
-                  Cost of goods uses the purchase cost of each lot or batch,
-                  not a blended average.
+                  Cost of goods uses the average cost of remaining stock (AVCO).
                 </small>
               )}
             </div>
@@ -261,7 +261,7 @@ const InventoryValMethod = ({
         ) : (
           <div className="space-y-3">
             <div className="d-flex justify-content-between align-items-center">
-              <span className="text-muted small">Current Method:</span>
+              <span className="text-muted small">Valuation Method</span>
               <Button
                 size="sm"
                 color="link"
@@ -276,14 +276,11 @@ const InventoryValMethod = ({
 
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
               <div className="fw-semibold" style={{ color: "var(--aa-navy)" }}>
-                {currentMethod?.label || code}
+                {currentMethod?.label || resolvedCode}
               </div>
-              <div className="text-muted small">
-                Method: {currentMethod?.value || code}
-              </div>
-              {code === "Batch by Batch" && (
+              {resolvedCode === "AVCO" && (
                 <div className="text-muted small mt-1">
-                  Each sale or issue uses that batch&apos;s purchase cost.
+                  Cost of goods uses the average cost of remaining stock (AVCO).
                 </div>
               )}
             </div>

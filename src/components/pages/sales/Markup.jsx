@@ -88,6 +88,7 @@ import {
   mapJointSharedPreviewToLedgerPayload,
 } from "./jointSharedJournalPreview";
 import { isProductTaxable } from "@/utils/taxableStatus";
+import { formatValuationMethod } from "@/utils/valuationMethod";
 
 /** Same DR/CR display rules as `JournalEntryForm.jsx` (commas + decimal). */
 function formatJournalStyleQtyInputDisplay(raw) {
@@ -6744,9 +6745,10 @@ export default function Markup() {
             <div className="font-medium text-gray-900">
               {formatNumber(costPrice)}
             </div>
-            {item.valuation_method && item.valuation_method !== "WAC" && (
+            {item.valuation_method &&
+              item.valuation_method !== "default_cost" && (
               <div className="text-xs text-gray-500">
-                {item.valuation_method}
+                {formatValuationMethod(item.valuation_method)}
               </div>
             )}
           </div>

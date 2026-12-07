@@ -9,7 +9,6 @@ import {
   FileText,
   Wallet,
   HandCoins,
-  Settings2,
 } from "lucide-react";
 import moment from "moment";
 import { format } from "date-fns";
@@ -28,9 +27,10 @@ import {
 } from "recharts";
 import { _fetchApi, _postApi } from "@/redux/actions/api";
 import { UPDATE_BUSINESS_SETTINGS } from "@/redux/actions/actionTypes";
-import AgingPeriodsSettings from "./AgingPeriodsSettings";
+import AgingSettingsButton from "./AgingSettingsButton";
 import {
   agingBucketsFromPeriods,
+  agingBucketDateRangeLabel,
   parseAgingConfig,
 } from "@/utils/agingPeriods";
 import { toast } from "sonner";
@@ -43,6 +43,10 @@ import {
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import SpecialInvoiceTreatment from "@/components/sales/SpecialInvoiceTreatment";
+import {
+  canSeeDashboardWidget,
+  DASHBOARD_WIDGET_PRIVILEGES,
+} from "@/lib/access";
 
 /** Distinct series colors (Trend-style soft palette, one hue each) */
 const CHART_GRID = "#f1f5f4";
@@ -188,16 +192,34 @@ function SkeletonCard({ className = "", children }) {
   );
 }
 
-function DashboardOverviewSkeleton({ period, onPeriodChange }) {
+function DashboardOverviewSkeleton({ period, onPeriodChange, widgets = {} }) {
+  const showKpis =
+    widgets.revenue ||
+    widgets.cogs ||
+    widgets.grossProfit ||
+    widgets.operatingExpenses ||
+    widgets.netProfit;
+  const kpiCount = [
+    widgets.revenue,
+    widgets.cogs,
+    widgets.grossProfit,
+    widgets.operatingExpenses,
+    widgets.netProfit,
+  ].filter(Boolean).length;
+  const showArAp = widgets.receivable || widgets.payable;
+  const arApCount = [widgets.receivable, widgets.payable].filter(Boolean).length;
+
   return (
     <div className="mb-8 space-y-5" aria-busy="true" aria-live="polite">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold text-gray-900">Dashboard</h2>
-          <p className="mt-0.5 text-xs text-gray-500">
-            Revenue − COGS = Gross Profit · Gross Profit − Operating Expenses =
-            Net Profit
-          </p>
+          {showKpis && (
+            <p className="mt-0.5 text-xs text-gray-500">
+              Revenue − COGS = Gross Profit · Gross Profit − Operating Expenses =
+              Net Profit
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Skeleton className="h-9 w-52 rounded-lg" />
@@ -205,60 +227,95 @@ function DashboardOverviewSkeleton({ period, onPeriodChange }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <SkeletonCard key={i} className="p-4 sm:p-5">
-            <Skeleton className="mb-3 h-3 w-24" />
-            <Skeleton className="h-8 w-28" />
-            <Skeleton className="mt-2 h-3 w-20" />
-          </SkeletonCard>
-        ))}
-      </div>
-
-      <SkeletonCard className="p-4 sm:p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <Skeleton className="h-4 w-28" />
-          <div className="flex gap-2">
-            <Skeleton className="h-7 w-28 rounded-lg" />
-            <Skeleton className="h-7 w-16 rounded-lg" />
-          </div>
+      {showKpis && (
+        <div
+          className={`grid grid-cols-2 gap-3 sm:gap-4 ${
+            kpiCount >= 5 ? "lg:grid-cols-5" : "lg:grid-cols-4"
+          }`}
+        >
+          {Array.from({ length: kpiCount }).map((_, i) => (
+            <SkeletonCard key={i} className="p-4 sm:p-5">
+              <Skeleton className="mb-3 h-3 w-24" />
+              <Skeleton className="h-8 w-28" />
+              <Skeleton className="mt-2 h-3 w-20" />
+            </SkeletonCard>
+          ))}
         </div>
-        <Skeleton className="h-72 w-full rounded-xl" />
-      </SkeletonCard>
+      )}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-5">
-        {[0, 1].map((i) => (
-          <SkeletonCard key={i} className="p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-6 w-36 rounded-md" />
+      {widgets.profitLoss && (
+        <SkeletonCard className="p-4 sm:p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <Skeleton className="h-4 w-28" />
+            <div className="flex gap-2">
+              <Skeleton className="h-7 w-28 rounded-lg" />
+              <Skeleton className="h-7 w-16 rounded-lg" />
             </div>
-            <Skeleton className="h-9 w-40" />
-            <Skeleton className="mt-2 h-3 w-48" />
-            <div className="mt-4 space-y-2">
-              <Skeleton className="h-2 w-full" />
-              <Skeleton className="h-2 w-4/5" />
-              <Skeleton className="h-2 w-3/5" />
-            </div>
-          </SkeletonCard>
-        ))}
-      </div>
+          </div>
+          <Skeleton className="h-72 w-full rounded-xl" />
+        </SkeletonCard>
+      )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
-        {[0, 1].map((i) => (
-          <SkeletonCard key={i} className="p-4 sm:p-5">
-            <Skeleton className="mb-3 h-4 w-40" />
-            <div className="space-y-2.5">
-              {Array.from({ length: 4 }).map((_, row) => (
-                <div key={row} className="flex items-center justify-between">
-                  <Skeleton className="h-8 w-2/3" />
-                  <Skeleton className="h-4 w-16" />
-                </div>
-              ))}
-            </div>
-          </SkeletonCard>
-        ))}
-      </div>
+      {showArAp && (
+        <div
+          className={`grid grid-cols-1 gap-4 lg:gap-5 ${
+            arApCount > 1 ? "md:grid-cols-2" : "md:grid-cols-1"
+          }`}
+        >
+          {Array.from({ length: arApCount }).map((_, i) => (
+            <SkeletonCard key={i} className="p-5">
+              <div className="mb-4 flex items-center justify-between">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-6 w-36 rounded-md" />
+              </div>
+              <Skeleton className="h-9 w-40" />
+              <Skeleton className="mt-2 h-3 w-48" />
+              <div className="mt-4 space-y-2">
+                <Skeleton className="h-2 w-full" />
+                <Skeleton className="h-2 w-4/5" />
+                <Skeleton className="h-2 w-3/5" />
+              </div>
+            </SkeletonCard>
+          ))}
+        </div>
+      )}
+
+      {(widgets.customerDeposits || widgets.supplierAdvances) && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
+          {Array.from({
+            length: [widgets.customerDeposits, widgets.supplierAdvances].filter(
+              Boolean,
+            ).length,
+          }).map((_, i) => (
+            <SkeletonCard key={i} className="p-4 sm:p-5">
+              <Skeleton className="mb-3 h-4 w-40" />
+              <div className="space-y-2.5">
+                {Array.from({ length: 4 }).map((_, row) => (
+                  <div key={row} className="flex items-center justify-between">
+                    <Skeleton className="h-8 w-2/3" />
+                    <Skeleton className="h-4 w-16" />
+                  </div>
+                ))}
+              </div>
+            </SkeletonCard>
+          ))}
+        </div>
+      )}
+
+      {widgets.outstandingBills && (
+        <SkeletonCard className="p-4 sm:p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="h-7 w-32 rounded-lg" />
+          </div>
+          <Skeleton className="mb-3 h-6 w-28" />
+          <div className="space-y-2">
+            {Array.from({ length: 3 }).map((_, row) => (
+              <Skeleton key={row} className="h-10 w-full rounded-lg" />
+            ))}
+          </div>
+        </SkeletonCard>
+      )}
     </div>
   );
 }
@@ -361,7 +418,12 @@ const DEFAULT_AGING_BUCKETS = [
   { key: "90_plus", label: "90+" },
 ];
 
-function AgingBarRows({ aging, colors, buckets = DEFAULT_AGING_BUCKETS }) {
+function AgingBarRows({
+  aging,
+  colors,
+  buckets = DEFAULT_AGING_BUCKETS,
+  asAtDate,
+}) {
   const amounts = buckets.map((b) => parseFloat(aging?.[b.key] || 0));
   const max = Math.max(...amounts, 1);
   return (
@@ -373,8 +435,13 @@ function AgingBarRows({ aging, colors, buckets = DEFAULT_AGING_BUCKETS }) {
           colors[bucket.key] ||
           colors[i] ||
           (Array.isArray(colors) ? colors[i] : "#1D9E75");
+        const range = agingBucketDateRangeLabel(bucket, asAtDate);
         return (
-          <div key={bucket.key} className="flex items-center gap-2.5">
+          <div
+            key={bucket.key}
+            className="flex items-center gap-2.5"
+            title={range}
+          >
             <span className="w-14 flex-shrink-0 truncate text-xs text-gray-500">
               {bucket.label}
             </span>
@@ -394,33 +461,6 @@ function AgingBarRows({ aging, colors, buckets = DEFAULT_AGING_BUCKETS }) {
         );
       })}
     </div>
-  );
-}
-
-function AgingSettingsButton({ periods, saving, onSave, title }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="rounded-md border border-gray-300 p-1 text-gray-500 hover:bg-white hover:text-gray-800"
-          title={title || "Set aging periods"}
-          aria-label={title || "Set aging periods"}
-        >
-          <Settings2 className="h-3.5 w-3.5" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-4">
-        <AgingPeriodsSettings
-          initialPeriods={periods}
-          saving={saving}
-          onSave={(next) => onSave(next)}
-          title={title}
-          compact
-        />
-      </PopoverContent>
-    </Popover>
   );
 }
 
@@ -999,6 +1039,91 @@ export default function FinancialOverviewSection({
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { activeBusiness, user } = useSelector((state) => state.auth);
+  const widgets = useMemo(
+    () => ({
+      revenue: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.revenue,
+      ),
+      cogs: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.cogs,
+      ),
+      grossProfit: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.grossProfit,
+      ),
+      operatingExpenses: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.operatingExpenses,
+      ),
+      netProfit: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.netProfit,
+      ),
+      profitLoss: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.profitLoss,
+      ),
+      receivable: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.receivable,
+      ),
+      payable: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.payable,
+      ),
+      customerDeposits: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.customerDeposits,
+      ),
+      supplierAdvances: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.supplierAdvances,
+      ),
+      outstandingBills: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.outstandingBills,
+      ),
+      expenseBreakdown: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.expenseBreakdown,
+      ),
+      bankAccounts: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.bankAccounts,
+      ),
+      topProducts: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.topProducts,
+      ),
+      topCustomers: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.topCustomers,
+      ),
+      recentActivity: canSeeDashboardWidget(
+        user,
+        activeBusiness,
+        DASHBOARD_WIDGET_PRIVILEGES.recentActivity,
+      ),
+    }),
+    [user, activeBusiness],
+  );
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState(null);
   const [savingAging, setSavingAging] = useState(false);
@@ -1146,7 +1271,11 @@ export default function FinancialOverviewSection({
 
   if (loading) {
     return (
-      <DashboardOverviewSkeleton period={period} onPeriodChange={setPeriod} />
+      <DashboardOverviewSkeleton
+        period={period}
+        onPeriodChange={setPeriod}
+        widgets={widgets}
+      />
     );
   }
 
@@ -1164,10 +1293,16 @@ export default function FinancialOverviewSection({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold text-gray-900">Dashboard</h2>
-          <p className="mt-0.5 text-xs text-gray-500">
-            Revenue − COGS = Gross Profit · Gross Profit − Operating Expenses =
-            Net Profit
-          </p>
+          {(widgets.revenue ||
+            widgets.cogs ||
+            widgets.grossProfit ||
+            widgets.operatingExpenses ||
+            widgets.netProfit) && (
+            <p className="mt-0.5 text-xs text-gray-500">
+              Revenue − COGS = Gross Profit · Gross Profit − Operating Expenses =
+              Net Profit
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <SpecialInvoiceTreatment
@@ -1180,67 +1315,84 @@ export default function FinancialOverviewSection({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
-        <KpiCard
-          title="Revenue"
-          value={kpis.totalRevenue ?? kpis.totalIncome}
-          change={kpis.revenueChange ?? kpis.incomeChange}
-          changeLabel={kpis.revenueChangeLabel ?? kpis.incomeChangeLabel}
-          color={PL_COLORS.revenue}
-          onClick={() =>
-            openPeriodReport(navigate, KPI_REPORT_PATHS.revenue, period)
-          }
-        />
-        <KpiCard
-          title="COGS"
-          value={kpis.cogs}
-          change={kpis.cogsChange}
-          changeLabel={kpis.cogsChangeLabel}
-          invertChange
-          color={PL_COLORS.cogs}
-          onClick={() =>
-            openPeriodReport(navigate, KPI_REPORT_PATHS.cogs, period)
-          }
-        />
-        <KpiCard
-          title="Gross Profit"
-          value={kpis.grossProfit}
-          change={kpis.grossProfitChange}
-          changeLabel={kpis.grossProfitChangeLabel}
-          color={PL_COLORS.grossProfit}
-          onClick={() =>
-            openPeriodReport(navigate, KPI_REPORT_PATHS.grossProfit, period)
-          }
-        />
-        <KpiCard
-          title="Operating Expenses"
-          value={kpis.operatingExpenses ?? kpis.totalExpenses}
-          change={kpis.operatingExpensesChange ?? kpis.expenseChange}
-          changeLabel={
-            kpis.operatingExpensesChangeLabel ?? kpis.expenseChangeLabel
-          }
-          invertChange
-          color={PL_COLORS.operatingExpenses}
-          onClick={() =>
-            openPeriodReport(
-              navigate,
-              KPI_REPORT_PATHS.operatingExpenses,
-              period,
-            )
-          }
-        />
-        <KpiCard
-          title="Net Profit"
-          value={kpis.netProfit}
-          change={kpis.netProfitChange}
-          changeLabel={kpis.netProfitChangeLabel}
-          color={PL_COLORS.netProfit}
-          onClick={() =>
-            openPeriodReport(navigate, KPI_REPORT_PATHS.netProfit, period)
-          }
-        />
-      </div>
+      {(widgets.revenue ||
+        widgets.cogs ||
+        widgets.grossProfit ||
+        widgets.operatingExpenses ||
+        widgets.netProfit) && (
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+          {widgets.revenue && (
+            <KpiCard
+              title="Revenue"
+              value={kpis.totalRevenue ?? kpis.totalIncome}
+              change={kpis.revenueChange ?? kpis.incomeChange}
+              changeLabel={kpis.revenueChangeLabel ?? kpis.incomeChangeLabel}
+              color={PL_COLORS.revenue}
+              onClick={() =>
+                openPeriodReport(navigate, KPI_REPORT_PATHS.revenue, period)
+              }
+            />
+          )}
+          {widgets.cogs && (
+            <KpiCard
+              title="COGS"
+              value={kpis.cogs}
+              change={kpis.cogsChange}
+              changeLabel={kpis.cogsChangeLabel}
+              invertChange
+              color={PL_COLORS.cogs}
+              onClick={() =>
+                openPeriodReport(navigate, KPI_REPORT_PATHS.cogs, period)
+              }
+            />
+          )}
+          {widgets.grossProfit && (
+            <KpiCard
+              title="Gross Profit"
+              value={kpis.grossProfit}
+              change={kpis.grossProfitChange}
+              changeLabel={kpis.grossProfitChangeLabel}
+              color={PL_COLORS.grossProfit}
+              onClick={() =>
+                openPeriodReport(navigate, KPI_REPORT_PATHS.grossProfit, period)
+              }
+            />
+          )}
+          {widgets.operatingExpenses && (
+            <KpiCard
+              title="Operating Expenses"
+              value={kpis.operatingExpenses ?? kpis.totalExpenses}
+              change={kpis.operatingExpensesChange ?? kpis.expenseChange}
+              changeLabel={
+                kpis.operatingExpensesChangeLabel ?? kpis.expenseChangeLabel
+              }
+              invertChange
+              color={PL_COLORS.operatingExpenses}
+              onClick={() =>
+                openPeriodReport(
+                  navigate,
+                  KPI_REPORT_PATHS.operatingExpenses,
+                  period,
+                )
+              }
+            />
+          )}
+          {widgets.netProfit && (
+            <KpiCard
+              title="Net Profit"
+              value={kpis.netProfit}
+              change={kpis.netProfitChange}
+              changeLabel={kpis.netProfitChangeLabel}
+              color={PL_COLORS.netProfit}
+              onClick={() =>
+                openPeriodReport(navigate, KPI_REPORT_PATHS.netProfit, period)
+              }
+            />
+          )}
+        </div>
+      )}
 
+      {widgets.profitLoss && (
       <div className={`${CARD_CLASS} p-4 sm:p-5`}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-baseline gap-2">
@@ -1478,9 +1630,12 @@ export default function FinancialOverviewSection({
           </ResponsiveContainer>
         </div>
       </div>
+      )}
 
+      {(widgets.receivable || widgets.payable) && (
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-5">
         {/* Total Receivable */}
+        {widgets.receivable && (
         <div
           className={`${CARD_CLASS} relative overflow-hidden p-5`}
           style={{
@@ -1582,12 +1737,15 @@ export default function FinancialOverviewSection({
                 aging={arAp.receivableAging}
                 colors={RECV_AGING_PALETTE}
                 buckets={agingBuckets}
+                asAtDate={period.to}
               />
             </button>
           )}
         </div>
+        )}
 
         {/* Total Payable */}
+        {widgets.payable && (
         <div
           className={`${CARD_CLASS} relative overflow-hidden p-5`}
           style={{
@@ -1686,14 +1844,19 @@ export default function FinancialOverviewSection({
                 aging={arAp.payableAging}
                 colors={PAY_AGING_PALETTE}
                 buckets={payableAgingBuckets}
+                asAtDate={period.to}
               />
             </button>
           )}
         </div>
+        )}
       </div>
+      )}
 
       {/* Advance & Deposit Balances — quick decision view */}
+      {(widgets.customerDeposits || widgets.supplierAdvances) && (
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-5">
+        {widgets.customerDeposits && (
         <div
           className={`${CARD_CLASS} relative overflow-hidden p-5`}
           style={{
@@ -1768,7 +1931,9 @@ export default function FinancialOverviewSection({
             </div>
           )}
         </div>
+        )}
 
+        {widgets.supplierAdvances && (
         <div
           className={`${CARD_CLASS} relative overflow-hidden p-5`}
           style={{
@@ -1843,8 +2008,11 @@ export default function FinancialOverviewSection({
             </div>
           )}
         </div>
+        )}
       </div>
+      )}
 
+      {widgets.outstandingBills && (
       <div
         className={`${CARD_CLASS} relative overflow-hidden p-4 sm:p-5`}
         style={{
@@ -1982,8 +2150,11 @@ export default function FinancialOverviewSection({
           </div>
         )}
       </div>
+      )}
 
+      {(widgets.expenseBreakdown || widgets.bankAccounts) && (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
+        {widgets.expenseBreakdown && (
         <div
           className={`${CARD_CLASS} relative overflow-hidden p-4 sm:p-5`}
           style={{
@@ -2034,8 +2205,9 @@ export default function FinancialOverviewSection({
             </div>
           </div>
         </div>
+        )}
 
-        {bankAccountsSlot ? (
+        {widgets.bankAccounts && (bankAccountsSlot ? (
           bankAccountsSlot
         ) : (
           <div
@@ -2099,10 +2271,13 @@ export default function FinancialOverviewSection({
               )}
             </div>
           </div>
-        )}
+        ))}
       </div>
+      )}
 
+      {(widgets.topProducts || widgets.topCustomers) && (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {widgets.topProducts && (
         <TopRankingCard
           title="Top 5 Selling Products & Services"
           data={topProducts}
@@ -2110,6 +2285,8 @@ export default function FinancialOverviewSection({
           unitSuffix="units"
           accentColor={PL_COLORS.revenue}
         />
+        )}
+        {widgets.topCustomers && (
         <TopRankingCard
           title="Top 5 Customers"
           data={topCustomers}
@@ -2118,8 +2295,11 @@ export default function FinancialOverviewSection({
           showCustomerId
           accentColor={PL_COLORS.grossProfit}
         />
+        )}
       </div>
+      )}
 
+      {(hasProduction || widgets.recentActivity) && (
       <div
         className={`grid grid-cols-1 gap-3 ${hasProduction ? "lg:grid-cols-2" : ""}`}
       >
@@ -2127,8 +2307,11 @@ export default function FinancialOverviewSection({
           <RecentProductionCard data={production} navigate={navigate} />
         )}
 
-        <RecentActivityCard data={activity} navigate={navigate} />
+        {widgets.recentActivity && (
+          <RecentActivityCard data={activity} navigate={navigate} />
+        )}
       </div>
+      )}
     </div>
   );
 }

@@ -1945,6 +1945,9 @@ const StaffManagementDashboard = () => {
                                     ...collectSubFunctionalityTitles(item),
                                   ]) || []
                                 ).filter(Boolean);
+                                moduleFuncTitles.push(
+                                  ...collectSubFunctionalityTitles(module),
+                                );
                                 const fn = module.functionality;
                                 if (Array.isArray(fn)) moduleFuncTitles.push(...fn);
                                 else if (fn) moduleFuncTitles.push(fn);
@@ -1965,6 +1968,33 @@ const StaffManagementDashboard = () => {
                         />
                       </div>
                     </div>
+
+                    {module.subFunctionalities?.length > 0 &&
+                      !(module.items && module.items.length > 0) && (
+                      <div className="space-y-1 pl-4">
+                        {module.subFunctionalities.map((sub, subIdx) => (
+                          <div
+                            key={`module-sub-${index}-${subIdx}`}
+                            className="flex items-center justify-between py-2"
+                          >
+                            <span className="text-sm text-gray-700">
+                              {sub.title}
+                            </span>
+                            <div className="form-check form-switch">
+                              <input
+                                type="checkbox"
+                                className="form-check-input"
+                                checked={privilegeKeysForItem(sub).some((key) =>
+                                  form.functionalities?.includes(key),
+                                )}
+                                onChange={() => handleChildChechBoxChange(sub)}
+                                id={`moduleSubSwitch-${index}-${subIdx}`}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     {module.items && module.items.length > 0 && (
                       <div className="space-y-1 pl-4">

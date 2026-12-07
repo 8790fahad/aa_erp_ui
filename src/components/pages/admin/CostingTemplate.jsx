@@ -52,6 +52,7 @@ import { _postApi, _fetchApi, _putApi } from "@/redux/actions/api";
 import TypeaheadCustom from "@/common/Custom/TypeaheadCustom";
 import { Typeahead } from "react-bootstrap-typeahead";
 import { formatNumber1 } from "@/components/router/utilities";
+import { formatValuationMethod } from "@/utils/valuationMethod";
 
 /** Sentinel `activeSharedProductIndex` when adding line items for Template By-Product */
 const TEMPLATE_BY_PRODUCT_LINE_INDEX = -2;
@@ -698,7 +699,9 @@ const CostingTemplate = () => {
           const methodLabel =
             d.valuation_method === "default_cost"
               ? "product default cost (business setting)"
-              : `${d.valuation_method} — system valuation per business inventory method`;
+              : `${formatValuationMethod(
+                  d.valuation_method || d.inventory_valuation_method,
+                )} — system valuation per business inventory method`;
           let hint = `${methodLabel}. Editable.`;
           if (
             d.valuation_frequency &&

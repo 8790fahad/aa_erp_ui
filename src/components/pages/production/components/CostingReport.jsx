@@ -21,13 +21,14 @@ import {
 import { Badge } from "../../../ui/badge";
 import { BarChart3, Download, Calendar, AlertTriangle } from "lucide-react";
 import axios from "axios";
+import { VALUATION_METHOD_OPTIONS } from "@/utils/valuationMethod";
 
 const CostingReport = ({ facilityId }) => {
   const [reportData, setReportData] = useState(null);
   const [asOfDate, setAsOfDate] = useState(
     new Date().toISOString().split("T")[0]
   );
-  const [valuationMethod, setValuationMethod] = useState("FIFO");
+  const [valuationMethod, setValuationMethod] = useState("AVCO");
   const [loading, setLoading] = useState(false);
 
   const fetchInventoryValuationReport = async () => {
@@ -123,10 +124,11 @@ const CostingReport = ({ facilityId }) => {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="FIFO">FIFO</SelectItem>
-                <SelectItem value="LIFO">LIFO</SelectItem>
-                <SelectItem value="WAC">Weighted Average Cost</SelectItem>
-                <SelectItem value="BATCH">Batch by Batch</SelectItem>
+                {VALUATION_METHOD_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
