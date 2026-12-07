@@ -1883,11 +1883,13 @@ export default function FinancialOverviewSection({
             </div>
             <button
               type="button"
-              onClick={() => navigate("/app/payments/verification-points")}
+              onClick={() =>
+                navigate("/app/reports/accounting-reports/deposit-report")
+              }
               className="text-xs font-medium hover:underline"
               style={{ color: PL_COLORS.grossProfit }}
             >
-              Verification Points
+              View deposits
             </button>
           </div>
           <div
@@ -1960,11 +1962,13 @@ export default function FinancialOverviewSection({
             </div>
             <button
               type="button"
-              onClick={() => navigate("/app/payments/apply-deposit")}
+              onClick={() =>
+                navigate("/app/reports/accounting-reports/advance-report")
+              }
               className="text-xs font-medium hover:underline"
               style={{ color: PL_COLORS.cogs }}
             >
-              Apply advance
+              View advances
             </button>
           </div>
           <div

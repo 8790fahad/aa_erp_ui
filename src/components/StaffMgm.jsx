@@ -571,12 +571,22 @@ const StaffManagementDashboard = () => {
     setIsModalOpen(true);
   };
 
+  const parsePermissionList = (value) => {
+    if (Array.isArray(value)) {
+      return value.map((item) => String(item).trim()).filter(Boolean);
+    }
+    return String(value || "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  };
+
   const handleViewUserAccess = (user) => {
     setSelectedUser(user);
     setForm({
       ...user,
-      checked: (user.accessTo || "").split(",").filter(Boolean),
-      functionalities: (user.functionalities || "").split(",").filter(Boolean),
+      checked: parsePermissionList(user.accessTo),
+      functionalities: parsePermissionList(user.functionalities),
     });
     setShowRoleAccess(true);
   };

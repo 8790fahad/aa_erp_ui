@@ -19,10 +19,12 @@ export function parseAccessList(value, fallback = []) {
 }
 
 export function getUserFunctionalities(user, activeBusiness) {
-  return parseAccessList(
-    activeBusiness?.functionalities,
-    parseAccessList(user?.functionalities),
-  );
+  const fromBusiness = parseAccessList(activeBusiness?.functionalities, []);
+  const fromUser = parseAccessList(user?.functionalities, []);
+  if (fromBusiness.length && fromUser.length) {
+    return [...new Set([...fromBusiness, ...fromUser])];
+  }
+  return fromBusiness.length ? fromBusiness : fromUser;
 }
 
 export function getUserModuleAccess(user, activeBusiness) {
@@ -34,7 +36,10 @@ export function getUserModuleAccess(user, activeBusiness) {
 
 export function hasFullAccess(functionalities) {
   if (!functionalities?.length) return false;
-  return SUPERUSER_KEYS.some((key) => functionalities.includes(key));
+  const granted = new Set(
+    functionalities.map((item) => String(item).trim().toLowerCase()),
+  );
+  return SUPERUSER_KEYS.some((key) => granted.has(key.toLowerCase()));
 }
 
 /**
@@ -52,7 +57,10 @@ export function canAccessPrivileges(privileges, functionalities) {
       ? [privileges]
       : [];
   if (!keys.length) return false;
-  return keys.some((key) => functionalities.includes(key));
+  const granted = new Set(
+    functionalities.map((item) => String(item).trim().toLowerCase()),
+  );
+  return keys.some((key) => granted.has(String(key).trim().toLowerCase()));
 }
 
 export function isBusinessOwner(user, activeBusiness) {

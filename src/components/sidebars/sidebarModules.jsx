@@ -363,6 +363,18 @@ export const modules = [
         ],
       },
       {
+        title: "Bill Payments",
+        url: "/app/expenses/billing?status=unpaid&dateRange=all",
+        functionality: ["Bill", "Billing Expense"],
+        access: [
+          "services",
+          "retailers",
+          "recycling",
+          "manufacturing",
+          "contractors",
+        ],
+      },
+      {
         title: "Input VAT",
         url: "/app/purchase/input-vat",
         functionality: [
@@ -384,6 +396,23 @@ export const modules = [
         url: "/app/payments/pay-bills",
         functionality: ["Pay Bills", "Pay Bill"],
         subFunctionalities: [{ title: "See All Pay Bills" }],
+        access: [
+          "services",
+          "retailers",
+          "recycling",
+          "manufacturing",
+          "contractors",
+        ],
+      },
+      {
+        title: "Supplier Advances",
+        url: "/app/reports/accounting-reports/advance-report",
+        functionality: [
+          "Pay Bills",
+          "Pay Bill",
+          "Accounting Reports",
+          "Reports",
+        ],
         access: [
           "services",
           "retailers",
@@ -580,6 +609,24 @@ export const modules = [
         ],
       },
       {
+        title: "Customer Deposits",
+        url: "/app/reports/accounting-reports/deposit-report",
+        functionality: [
+          "Received Payment",
+          "Receive Payment",
+          "Customer Deposit",
+          "Accounting Reports",
+          "Reports",
+        ],
+        access: [
+          "services",
+          "retailers",
+          "recycling",
+          "manufacturing",
+          "contractors",
+        ],
+      },
+      {
         title: "Invoice Separation",
         url: "/app/sales/separation",
         functionality: [
@@ -657,6 +704,18 @@ export const modules = [
       {
         title: "Invoice List",
         url: "/app/sales/invoices",
+        functionality: ["Invoice List", "Make sales", "Invoices"],
+        access: [
+          "services",
+          "retailers",
+          "recycling",
+          "manufacturing",
+          "contractors",
+        ],
+      },
+      {
+        title: "Invoice Payments",
+        url: "/app/sales/invoices?paymentStatus=outstanding&dateRange=all",
         functionality: ["Invoice List", "Make sales", "Invoices"],
         access: [
           "services",
@@ -806,6 +865,7 @@ export const modules = [
       {
         title: "Chart of Account",
         url: "/app/account/chart-of-account",
+        functionality: ["Chart of Account"],
         access: [
           "services",
           "retailers",
@@ -817,6 +877,7 @@ export const modules = [
       {
         title: "Journal Entries",
         url: "/app/account/journal-entries",
+        functionality: ["Journal Entries"],
         subFunctionalities: [
           { title: "All Journal Entries" },
           { title: "Pending Journal Entries" },

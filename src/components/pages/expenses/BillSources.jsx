@@ -494,10 +494,14 @@ export default function BillSources() {
         <div>
           <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-slate-900">
             <ScrollText className="h-5 w-5 text-[var(--aa-navy)]" />
-            Bill
+            {statusFromUrl && statusFromUrl !== STATUS_ALL
+              ? "Bill Payments"
+              : "Bill"}
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
-            Manage your billing expense
+            {statusFromUrl && statusFromUrl !== STATUS_ALL
+              ? "View paid, partially paid, and unpaid bills"
+              : "Manage your billing expense"}
           </p>
         </div>
       </div>

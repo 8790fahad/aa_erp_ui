@@ -35,6 +35,21 @@ import {
 
 const STAGE_LEGEND = [...PROCESS_STAGES, CREDIT_PROCESS_STAGE];
 
+const PAYMENT_STATUS_OPTIONS = [
+  {
+    id: "outstanding",
+    label: "Outstanding",
+    className: "border-orange-200 bg-orange-50 text-orange-900",
+  },
+  { id: "unpaid", label: "Unpaid", className: "border-rose-200 bg-rose-50 text-rose-800" },
+  {
+    id: "partially_paid",
+    label: "Partially Paid",
+    className: "border-amber-200 bg-amber-50 text-amber-900",
+  },
+  { id: "paid", label: "Paid", className: "border-emerald-200 bg-emerald-50 text-emerald-800" },
+];
+
 const GOODS_ISSUE_STATUSES = new Set([
   "payment_confirmed",
   "invoice_separation",
@@ -48,6 +63,20 @@ const GOODS_ISSUE_STATUSES = new Set([
 
 const todayDate = () => moment().format("YYYY-MM-DD");
 
+function paymentStatusMeta(status) {
+  const key = String(status || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_");
+  return (
+    PAYMENT_STATUS_OPTIONS.find((row) => row.id === key) || {
+      id: key || "unknown",
+      label: status || "—",
+      className: "border-slate-200 bg-slate-50 text-slate-600",
+    }
+  );
+}
+
 export default function InvoiceList() {
   const { activeBusiness } = useSelector((state) => state.auth);
   const navigate = useNavigate();
@@ -60,6 +89,12 @@ export default function InvoiceList() {
   const branchFromUrl = searchParams.get("branchId") || "";
   const createdByFromUrl = searchParams.get("createdBy") || "";
   const statusFromUrl = searchParams.get("status") || "";
+  const paymentStatusFromUrl = String(
+    searchParams.get("paymentStatus") || "",
+  )
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_");
   const dateFilter = useMemo(
     () =>
       inferDateRange(
@@ -78,7 +113,8 @@ export default function InvoiceList() {
   const searchDebounceRef = useRef(null);
   const didInitDatesRef = useRef(false);
 
-  // Seed URL with today's date once so filters and fetch stay in sync.
+  // Seed URL dates once so filters and fetch stay in sync.
+  // Payment-status views default to all dates so older unpaid/partial invoices show.
   useEffect(() => {
     if (didInitDatesRef.current) return;
     didInitDatesRef.current = true;
@@ -88,6 +124,20 @@ export default function InvoiceList() {
     if (next.get("allDates")) {
       next.delete("allDates");
       if (!next.get("dateRange")) next.set("dateRange", "all");
+      changed = true;
+    }
+    const paymentStatus = String(next.get("paymentStatus") || "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "_");
+    const isPaymentView = [
+      "paid",
+      "unpaid",
+      "partially_paid",
+      "outstanding",
+    ].includes(paymentStatus);
+    if (isPaymentView && !next.get("dateRange") && !next.get("fromDate") && !next.get("toDate")) {
+      next.set("dateRange", "all");
       changed = true;
     }
     if (next.get("dateRange") === "all") {
@@ -126,6 +176,14 @@ export default function InvoiceList() {
     if (searchFromUrl.trim()) params.set("search", searchFromUrl.trim());
     if (branchFromUrl) params.set("branchId", branchFromUrl);
     if (createdByFromUrl) params.set("createdBy", createdByFromUrl);
+    if (
+      paymentStatusFromUrl === "paid" ||
+      paymentStatusFromUrl === "unpaid" ||
+      paymentStatusFromUrl === "partially_paid" ||
+      paymentStatusFromUrl === "outstanding"
+    ) {
+      params.set("paymentStatus", paymentStatusFromUrl);
+    }
 
     _fetchApi(
       `/api/v1/transactions/get-all-transactions-data?${params.toString()}`,
@@ -153,6 +211,7 @@ export default function InvoiceList() {
     searchFromUrl,
     branchFromUrl,
     createdByFromUrl,
+    paymentStatusFromUrl,
     dateFilter.dateRange,
     dateFilter.dateFrom,
     dateFilter.dateTo,
@@ -309,6 +368,28 @@ export default function InvoiceList() {
     setSearchParams(next, { replace: true });
   };
 
+  const handlePaymentStatusFilter = (statusId) => {
+    const next = new URLSearchParams(searchParams);
+    const normalized = String(statusId || "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "_");
+    if (normalized && normalized === paymentStatusFromUrl) {
+      next.delete("paymentStatus");
+    } else if (
+      normalized === "paid" ||
+      normalized === "unpaid" ||
+      normalized === "partially_paid" ||
+      normalized === "outstanding"
+    ) {
+      next.set("paymentStatus", normalized);
+    } else {
+      next.delete("paymentStatus");
+    }
+    next.set("page", "1");
+    setSearchParams(next, { replace: true });
+  };
+
   return (
     <div className="h-fit w-full">
       <div className="mx-auto h-fit max-w-7xl">
@@ -317,10 +398,14 @@ export default function InvoiceList() {
             <div>
               <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-slate-900">
                 <FileText className="h-5 w-5 text-[var(--aa-navy)]" />
-                Sales Invoices
+                {paymentStatusFromUrl
+                  ? "Invoice Payments"
+                  : "Sales Invoices"}
               </h1>
               <p className="mt-0.5 text-xs text-slate-500">
-                Pay → separation → warehouse collect
+                {paymentStatusFromUrl
+                  ? "View paid, partially paid, and unpaid invoices"
+                  : "Pay → separation → warehouse collect"}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -336,6 +421,39 @@ export default function InvoiceList() {
 
           <div className="border-b border-slate-100 bg-slate-50/60 px-4 py-2">
             <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                Payment
+              </span>
+              {PAYMENT_STATUS_OPTIONS.map((row) => {
+                const active = paymentStatusFromUrl === row.id;
+                return (
+                  <button
+                    key={row.id}
+                    type="button"
+                    onClick={() => handlePaymentStatusFilter(row.id)}
+                    className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium transition ${
+                      row.className
+                    } ${
+                      active
+                        ? "ring-2 ring-offset-1 ring-slate-400"
+                        : "opacity-80 hover:opacity-100"
+                    }`}
+                  >
+                    {row.label}
+                  </button>
+                );
+              })}
+              {paymentStatusFromUrl ? (
+                <button
+                  type="button"
+                  onClick={() => handlePaymentStatusFilter("")}
+                  className="ml-1 text-[11px] text-[var(--aa-navy)] hover:underline"
+                >
+                  Clear payment
+                </button>
+              ) : null}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <span className="mr-1 text-[10px] font-medium uppercase tracking-wider text-slate-400">
                 Stage
               </span>
@@ -366,7 +484,7 @@ export default function InvoiceList() {
                   onClick={() => handleStatusFilter("")}
                   className="ml-1 text-[11px] text-[var(--aa-navy)] hover:underline"
                 >
-                  Clear
+                  Clear stage
                 </button>
               ) : null}
             </div>
@@ -476,12 +594,16 @@ export default function InvoiceList() {
               <p className="mb-3 text-sm text-slate-500">
                 {searchFromUrl ||
                 statusFromUrl ||
+                paymentStatusFromUrl ||
                 createdByFromUrl ||
                 dateFilter.dateRange !== "all"
                   ? "Try adjusting your search, dates, user, or status filter"
                   : "Create your first invoice to get started"}
               </p>
-              {!searchFromUrl && !statusFromUrl && dateFilter.dateRange === "all" && (
+              {!searchFromUrl &&
+                !statusFromUrl &&
+                !paymentStatusFromUrl &&
+                dateFilter.dateRange === "all" && (
                 <Button
                   onClick={() => navigate("/app/sales/sale?view=lines")}
                   className="mx-auto flex items-center gap-2 border-0 bg-[var(--aa-accent)] text-white hover:bg-[var(--aa-accent)]/90"
@@ -499,8 +621,10 @@ export default function InvoiceList() {
                     <col className="w-[7.5rem]" />
                     <col className="w-[7.5rem]" />
                     <col />
+                    <col className="w-[8.5rem]" />
                     <col className="w-[9.5rem]" />
-                    <col className="w-[8rem]" />
+                    <col className="w-[7rem]" />
+                    <col className="w-[7rem]" />
                     <col className="w-[7rem]" />
                   </colgroup>
                   <thead>
@@ -513,10 +637,16 @@ export default function InvoiceList() {
                       </th>
                       <th className="px-3 py-2 font-semibold">Customer</th>
                       <th className="whitespace-nowrap px-3 py-2 font-semibold">
-                        Status
+                        Payment
+                      </th>
+                      <th className="whitespace-nowrap px-3 py-2 font-semibold">
+                        Stage
                       </th>
                       <th className="whitespace-nowrap px-3 py-2 text-right font-semibold">
                         Amount
+                      </th>
+                      <th className="whitespace-nowrap px-3 py-2 text-right font-semibold">
+                        Balance
                       </th>
                       <th className="whitespace-nowrap px-3 py-2 text-right font-semibold">
                         Actions
@@ -529,7 +659,12 @@ export default function InvoiceList() {
                         item.workflow_status,
                         item.workflow_payment_type,
                       );
+                      const payMeta = paymentStatusMeta(item.payment_status);
                       const bg = meta.row || "bg-white";
+                      const balanceDue =
+                        item.amount_due != null
+                          ? Number(item.amount_due)
+                          : Number(item.amount || 0);
                       return (
                         <tr
                           key={item.invoice_id || item.invoice_ref}
@@ -566,6 +701,17 @@ export default function InvoiceList() {
                                 </div>
                               ) : null}
                             </div>
+                          </td>
+                          <td className={`px-3 py-2 align-middle ${bg}`}>
+                            {item.payment_status ? (
+                              <span
+                                className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-medium ${payMeta.className}`}
+                              >
+                                {payMeta.label}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-slate-400">—</span>
+                            )}
                           </td>
                           <td className={`overflow-hidden px-3 py-2 align-middle ${bg}`}>
                             {item.workflow_status ? (
@@ -615,6 +761,15 @@ export default function InvoiceList() {
                             className={`overflow-hidden whitespace-nowrap px-3 py-2 align-middle text-right text-[13px] font-semibold tabular-nums text-slate-900 ${bg}`}
                           >
                             ₦{formatNumber1(item.amount || 0)}
+                          </td>
+                          <td
+                            className={`overflow-hidden whitespace-nowrap px-3 py-2 align-middle text-right text-[13px] font-semibold tabular-nums ${bg} ${
+                              balanceDue > 0.049
+                                ? "text-rose-700"
+                                : "text-emerald-700"
+                            }`}
+                          >
+                            ₦{formatNumber1(balanceDue)}
                           </td>
                           <td className={`px-3 py-2 align-middle text-right ${bg}`}>
                             <div className="flex items-center justify-end gap-0.5">
