@@ -1066,7 +1066,7 @@ export default function ProductSupplierBill() {
       `/api/products/list-by-type/${activeBusiness.id}`,
       (resp) => {
         if (resp.success) {
-          setProductList(resp.data);
+          setProductList(Array.isArray(resp.data) ? resp.data : []);
         }
       },
       (err) => {
