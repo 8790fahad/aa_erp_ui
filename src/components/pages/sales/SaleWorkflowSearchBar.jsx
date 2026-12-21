@@ -21,7 +21,10 @@ export default function SaleWorkflowSearchBar({
 }) {
   const [query, setQuery] = useState(initialQuery || "");
   const inputRef = useRef(null);
-  const lastAutoCode = useRef("");
+  const lastResolvedCode = useRef("");
+  const remoteRequest = useRef(null);
+
+  useEffect(() => () => remoteRequest.current?.abort(), []);
 
   const setQueryValue = useCallback(
     (value) => {
@@ -32,13 +35,14 @@ export default function SaleWorkflowSearchBar({
   );
 
   const resolveAndSelect = useCallback(
-    (raw, { fromScan = false } = {}) => {
+    (raw, { fromScan = false, automatic = false } = {}) => {
       const code = String(raw || "").trim();
       if (!code) return;
 
       if (onResolve) {
-        onResolve(code);
+        lastResolvedCode.current = code;
         setQueryValue(code);
+        onResolve(code, { automatic });
         return;
       }
 
@@ -47,6 +51,9 @@ export default function SaleWorkflowSearchBar({
           toast.error(`No match for ${code}`);
           return;
         }
+        lastResolvedCode.current = code;
+        remoteRequest.current?.abort();
+        remoteRequest.current = new AbortController();
         _fetchApi(
           `/api/v1/sale-workflows/one?facilityId=${encodeURIComponent(
             facilityId,
@@ -54,6 +61,7 @@ export default function SaleWorkflowSearchBar({
           (res) => {
             const found = res?.results || res?.result;
             if (res?.success && found) {
+              lastResolvedCode.current = found.sale_code || code;
               onSelect?.(found, found.sale_code || code);
               setQueryValue(found.sale_code || code);
               toast.success(`Opened ${found.sale_code || code}`);
@@ -62,6 +70,8 @@ export default function SaleWorkflowSearchBar({
             }
           },
           () => toast.error(`No invoice found for ${code}`),
+          undefined,
+          { signal: remoteRequest.current.signal },
         );
         return;
       }
@@ -148,16 +158,15 @@ export default function SaleWorkflowSearchBar({
   useEffect(() => {
     if (!remote && !onResolve) return undefined;
     const code = query.trim();
-    const fourDigitInvoice = /^\d{4}$/.test(code);
-    if (code.length !== 7 && code.length !== 8 && !fourDigitInvoice) {
-      lastAutoCode.current = "";
-      return undefined;
-    }
-    if (lastAutoCode.current === code) return undefined;
+    // Invoice counters grow past four digits. Short codes still work on Enter.
+    const invoice = /^(?:INV-)?\d{4,}$/i.test(code);
+    const pack = onResolve && /^INV-\d+-B\d+$/i.test(code);
+    if ((!invoice && !pack) || lastResolvedCode.current === code) return undefined;
     const timer = setTimeout(() => {
-      lastAutoCode.current = code;
-      resolveAndSelect(code);
-    }, 300);
+      if (lastResolvedCode.current !== code) {
+        resolveAndSelect(code, { automatic: true });
+      }
+    }, 500);
     return () => clearTimeout(timer);
   }, [onResolve, query, remote, resolveAndSelect]);
 
@@ -165,9 +174,14 @@ export default function SaleWorkflowSearchBar({
     (code) => {
       const tag = String(document.activeElement?.tagName || "").toLowerCase();
       if (tag === "textarea") return;
+      // The focused input already handles Enter and debouncing. A rapid
+      // fragment of a typed invoice must not replace the whole input.
+      if ((onResolve || remote) && document.activeElement === inputRef.current) {
+        return;
+      }
       resolveAndSelect(code, { fromScan: true });
     },
-    [resolveAndSelect],
+    [onResolve, remote, resolveAndSelect],
   );
 
   useScanDetection({
@@ -182,11 +196,16 @@ export default function SaleWorkflowSearchBar({
         ref={inputRef}
         type="search"
         value={query}
-        onChange={(e) => setQueryValue(e.target.value)}
+        onChange={(e) => {
+          remoteRequest.current?.abort();
+          lastResolvedCode.current = "";
+          setQueryValue(e.target.value);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
             resolveAndSelect(query);
+            if (onResolve || remote) e.currentTarget.select();
           }
         }}
         placeholder={placeholder}
@@ -199,6 +218,7 @@ export default function SaleWorkflowSearchBar({
         aria-label="Scan barcode"
         onClick={() => {
           inputRef.current?.focus();
+          inputRef.current?.select();
           toast.message("Ready to scan", {
             description: "Scan a sale barcode with your scanner",
           });

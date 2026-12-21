@@ -48,7 +48,10 @@ export default function WarehouseRequests() {
   const [listTab, setListTab] = useState("pending");
   /** List stays hidden until staff search / scan an invoice. */
   const [searchActive, setSearchActive] = useState(false);
-  const activeCode = useRef("");
+  const [searchError, setSearchError] = useState("");
+  const activeLookup = useRef(null);
+
+  useEffect(() => () => activeLookup.current?.controller.abort(), []);
 
   const userBranchIds = useMemo(() => {
     if (Array.isArray(user?.branchIds) && user.branchIds.length > 0) {
@@ -147,16 +150,20 @@ export default function WarehouseRequests() {
   }, [fetchHistory, listTab, canViewHistory]);
 
   const fetchOne = useCallback(
-    (saleCode) => {
+    (saleCode, { automatic = false } = {}) => {
       const code = String(saleCode || "").trim();
       if (!activeBusiness?.id || !code) return;
-      activeCode.current = code;
+      activeLookup.current?.controller.abort();
+      const controller = new AbortController();
+      activeLookup.current = { code, automatic, controller };
       setSearchActive(true);
+      setSearchError("");
       setLoading(true);
       const params = new URLSearchParams({
         facilityId: activeBusiness.id,
         saleCode: code,
       });
+      if (automatic) params.set("exactOnly", "1");
       if (user?.id) params.set("userId", String(user.id));
       if (branchFilter !== "all") {
         params.set("branchId", String(branchFilter));
@@ -164,30 +171,33 @@ export default function WarehouseRequests() {
         params.set("branchId", userBranchIds.join(","));
       }
 
+      const showError = (message) => {
+        if (controller.signal.aborted) return;
+        setLoading(false);
+        setSearchError(message);
+        setRows([]);
+        setSelectedId(null);
+      };
+      const loadFailed = () => showError(`Could not load ${code}. Try again.`);
+
       _fetchApi(
         `/api/v1/sale-workflows/warehouse-requests?${params.toString()}`,
         (res) => {
-          setLoading(false);
+          if (controller.signal.aborted) return;
           const list = res.success ? res.results || [] : [];
           if (!res.success || !list.length) {
-            toast.error(
+            return showError(
               res.message || `No warehouse invoice found for ${code}`,
             );
-            setRows([]);
-            setSelectedId(null);
-            return;
           }
           const pending = list.find(
             (row) => String(row.status || "").toLowerCase() !== "collected",
           );
           if (!pending && !canViewHistory) {
-            toast.error(
+            setListTab("pending");
+            return showError(
               "This invoice is already collected. History permission is required to open it.",
             );
-            setRows([]);
-            setSelectedId(null);
-            setListTab("pending");
-            return;
           }
           const visible = canViewHistory
             ? list
@@ -195,16 +205,14 @@ export default function WarehouseRequests() {
                 (row) =>
                   String(row.status || "").toLowerCase() !== "collected",
               );
+          setLoading(false);
           setRows(visible);
           setListTab(pending ? "pending" : "history");
           setSelectedId((pending || visible[0])?.id ?? null);
         },
-        () => {
-          setLoading(false);
-          toast.error(`No warehouse invoice found for ${code}`);
-          setRows([]);
-          setSelectedId(null);
-        },
+        loadFailed,
+        loadFailed,
+        { signal: controller.signal },
       );
     },
     [activeBusiness?.id, branchFilter, canViewHistory, user?.id, userBranchIds],
@@ -215,10 +223,12 @@ export default function WarehouseRequests() {
     setListTab("pending");
   }, [canViewHistory, listTab]);
 
-  useEffect(() => {
-    if (!activeCode.current) return;
-    fetchOne(activeCode.current);
-  }, [branchFilter, fetchOne]);
+  const refreshLookup = useCallback(() => {
+    const lookup = activeLookup.current;
+    if (lookup) fetchOne(lookup.code, lookup);
+  }, [fetchOne]);
+
+  useEffect(refreshLookup, [refreshLookup]);
 
   const pendingRows = useMemo(
     () =>
@@ -278,8 +288,11 @@ export default function WarehouseRequests() {
   const visibleRows = listTab === "history" ? collectedRows : pendingRows;
 
   const handleSearchQueryChange = useCallback((value) => {
-    if (String(value || "").trim()) return;
-    activeCode.current = "";
+    if (String(value || "").trim() === activeLookup.current?.code) return;
+    activeLookup.current?.controller.abort();
+    activeLookup.current = null;
+    setLoading(false);
+    setSearchError("");
     setSearchActive(false);
     setSelectedId(null);
     setRows([]);
@@ -366,7 +379,7 @@ export default function WarehouseRequests() {
           }
           fetchPendingCount();
           fetchHistory();
-          if (activeCode.current) fetchOne(activeCode.current);
+          refreshLookup();
           if (fullyCollected && canViewHistory) setListTab("history");
         } else {
           toast.error(res.message || "Could not mark collected");
@@ -418,7 +431,7 @@ export default function WarehouseRequests() {
                 onClick={() => {
                   fetchPendingCount();
                   if (listTab === "history") fetchHistory();
-                  if (activeCode.current) fetchOne(activeCode.current);
+                  refreshLookup();
                 }}
                 className="flex items-center gap-2"
               >
@@ -476,8 +489,13 @@ export default function WarehouseRequests() {
                 facilityId={activeBusiness?.id}
                 onResolve={fetchOne}
                 onQueryChange={handleSearchQueryChange}
-                placeholder="Enter or scan invoice number, or the 4 digits"
+                placeholder="Enter or scan the full invoice number"
               />
+              {listTab === "history" && searchError && (
+                <p role="status" className="text-sm text-red-700">
+                  {searchError}
+                </p>
+              )}
             </div>
             {listTab !== "history" && !searchActive ? (
               <div className="p-8 text-center text-gray-500 text-sm space-y-2">
@@ -498,10 +516,10 @@ export default function WarehouseRequests() {
                 ))}
               </div>
             ) : visibleRows.length === 0 ? (
-              <div className="p-8 text-center text-gray-500 text-sm">
+              <div role="status" className="p-8 text-center text-gray-500 text-sm">
                 {listTab === "history"
                   ? `No invoices collected on ${moment().format("DD MMM YYYY")}.`
-                  : "No warehouse invoice found for that number."}
+                  : searchError || "No warehouse invoice found for that number."}
               </div>
             ) : (
               <ul className="divide-y divide-gray-100 max-h-[70vh] overflow-y-auto">
@@ -562,9 +580,9 @@ export default function WarehouseRequests() {
               <div className="h-64 flex flex-col items-center justify-center text-gray-500 gap-2 px-6 text-center">
                 <Package className="w-10 h-10 text-gray-300" />
                 <p className="font-medium text-gray-600">
-                  {searchActive
+                  {visibleRows.length
                     ? "Click an invoice to open collection"
-                    : "Search an invoice first"}
+                    : "Enter or scan the full invoice number"}
                 </p>
                 <p className="text-sm">
                   Collect buttons appear only after you open the invoice.
