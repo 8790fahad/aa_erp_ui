@@ -193,22 +193,10 @@ export default function WarehouseRequests() {
           const pending = list.find(
             (row) => String(row.status || "").toLowerCase() !== "collected",
           );
-          if (!pending && !canViewHistory) {
-            setListTab("pending");
-            return showError(
-              "This invoice is already collected. History permission is required to open it.",
-            );
-          }
-          const visible = canViewHistory
-            ? list
-            : list.filter(
-                (row) =>
-                  String(row.status || "").toLowerCase() !== "collected",
-              );
           setLoading(false);
-          setRows(visible);
-          setListTab(pending ? "pending" : "history");
-          setSelectedId((pending || visible[0])?.id ?? null);
+          setRows(list);
+          setListTab(pending ? "pending" : canViewHistory ? "history" : "pending");
+          setSelectedId((pending || list[0])?.id ?? null);
         },
         loadFailed,
         loadFailed,
@@ -275,7 +263,7 @@ export default function WarehouseRequests() {
         at: selected.collected_at,
         status: "collected",
         note: "Goods collected on this branch invoice",
-        by: selected.updated_by,
+        by: selected.updated_by || null,
       });
     }
     return events.sort((a, b) => {
@@ -285,7 +273,12 @@ export default function WarehouseRequests() {
     });
   }, [selected]);
 
-  const visibleRows = listTab === "history" ? collectedRows : pendingRows;
+  const visibleRows =
+    listTab === "history"
+      ? collectedRows
+      : pendingRows.length
+        ? pendingRows
+        : rows;
 
   const handleSearchQueryChange = useCallback((value) => {
     if (String(value || "").trim() === activeLookup.current?.code) return;

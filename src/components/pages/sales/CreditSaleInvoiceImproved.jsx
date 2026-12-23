@@ -1,6 +1,11 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useReactToPrint } from "react-to-print";
-import { Printer, X, Check } from "lucide-react";
+import { Printer, X, Check, Download, FileSpreadsheet } from "lucide-react";
+import {
+  downloadElementPdf,
+  downloadRowsExcel,
+  invoiceExcelPayload,
+} from "@/utils/documentDownload";
 import useQuery from "@/hooks/useQuery";
 import { toast } from "sonner";
 import { _fetchApi, _postApi } from "@/redux/actions/api";
@@ -53,6 +58,7 @@ export default function CreditSaleInvoice({
   documentNumber = "",
   onReprintGoodsIssue,
   onAfterPrint,
+  onBeforePrint,
 }) {
   const query = useQuery();
   const invoiceRef = useRef(null);
@@ -1193,7 +1199,7 @@ export default function CreditSaleInvoice({
     },
   });
 
-  const handlePrint = useCallback(() => {
+  const handlePrint = useCallback(async () => {
     if (disablePrint || printConsumedRef.current) {
       if (disablePrintReason) {
         toast.message("Already printed", { description: disablePrintReason });
@@ -1203,6 +1209,10 @@ export default function CreditSaleInvoice({
     if (!invoiceRef.current) {
       toast.error("Invoice content is not ready to print yet.");
       return;
+    }
+    if (typeof onBeforePrint === "function") {
+      const allowed = await onBeforePrint();
+      if (allowed === false) return;
     }
     if (printOnce) {
       printConsumedRef.current = true;
@@ -1217,7 +1227,43 @@ export default function CreditSaleInvoice({
       setPrintConsumed(false);
       toast.error("Unable to print invoice. Please try again.");
     }
-  }, [disablePrint, disablePrintReason, handleReactToPrint, printOnce]);
+  }, [
+    disablePrint,
+    disablePrintReason,
+    handleReactToPrint,
+    onBeforePrint,
+    printOnce,
+  ]);
+
+  const handleDownloadPdf = useCallback(async () => {
+    if (!invoiceRef.current) {
+      toast.error("Invoice content is not ready to download yet.");
+      return;
+    }
+    try {
+      await downloadElementPdf(
+        invoiceRef.current,
+        `${documentNumber || invoiceReference || "invoice"}.pdf`,
+      );
+    } catch (error) {
+      console.error("PDF download failed:", error);
+      toast.error("Could not download PDF");
+    }
+  }, [documentNumber, invoiceReference]);
+
+  const handleDownloadExcel = useCallback(async () => {
+    try {
+      await downloadRowsExcel(
+        invoiceExcelPayload(
+          propInvoiceData,
+          documentNumber || invoiceReference,
+        ),
+      );
+    } catch (error) {
+      console.error("Excel download failed:", error);
+      toast.error("Could not download Excel");
+    }
+  }, [documentNumber, invoiceReference, propInvoiceData]);
 
   handlePrintRef.current = handlePrint;
 
@@ -1595,19 +1641,35 @@ export default function CreditSaleInvoice({
               </button>
             ) : null}
             {showPrintButton && (
-              <button
-                type="button"
-                onClick={handlePrint}
-                disabled={printButtonLocked}
-                title={disablePrintReason || undefined}
-                className={`px-3 py-0.5 text-sm bg-[var(--aa-navy)] text-white rounded flex items-center gap-1 transition-colors ${
-                  printButtonLocked
-                    ? "opacity-50 cursor-not-allowed"
-                    : "hover:bg-blue-700"
-                }`}
-              >
-                <Printer size={14} /> {printButtonLabel}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleDownloadPdf}
+                  className="px-3 py-0.5 text-sm bg-white text-[var(--aa-navy)] border border-[var(--aa-navy)] rounded flex items-center gap-1 hover:bg-slate-50 transition-colors"
+                >
+                  <Download size={14} /> PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadExcel}
+                  className="px-3 py-0.5 text-sm bg-white text-emerald-800 border border-emerald-700 rounded flex items-center gap-1 hover:bg-emerald-50 transition-colors"
+                >
+                  <FileSpreadsheet size={14} /> Excel
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrint}
+                  disabled={printButtonLocked}
+                  title={disablePrintReason || undefined}
+                  className={`px-3 py-0.5 text-sm bg-[var(--aa-navy)] text-white rounded flex items-center gap-1 transition-colors ${
+                    printButtonLocked
+                      ? "opacity-50 cursor-not-allowed"
+                      : "hover:bg-blue-700"
+                  }`}
+                >
+                  <Printer size={14} /> {printButtonLabel}
+                </button>
+              </>
             )}
             {showCustomerCopyActions && onConfirm && (
               <button
@@ -2859,4 +2921,5 @@ CreditSaleInvoice.propTypes = {
   documentNumber: PropTypes.string,
   onReprintGoodsIssue: PropTypes.func,
   onAfterPrint: PropTypes.func,
+  onBeforePrint: PropTypes.func,
 };

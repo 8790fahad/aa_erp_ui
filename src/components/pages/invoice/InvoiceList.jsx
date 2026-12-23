@@ -13,6 +13,8 @@ import {
   ChevronLeft,
   ChevronRight,
   RefreshCw,
+  Download,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatNumber1 } from "@/components/router/utilities";
@@ -625,7 +627,7 @@ export default function InvoiceList() {
                     <col className="w-[9.5rem]" />
                     <col className="w-[7rem]" />
                     <col className="w-[7rem]" />
-                    <col className="w-[7rem]" />
+                    <col className="w-[11rem]" />
                   </colgroup>
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50/90 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -785,6 +787,32 @@ export default function InvoiceList() {
                                 title="View invoice"
                               >
                                 <Eye className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  navigate(
+                                    `/app/sales/invoice-preview?sale_code=${encodeURIComponent(item.invoice_ref || "")}&doc=invoice&reprint=1&download=pdf${item.ref_number ? `&customer_no=${encodeURIComponent(item.ref_number)}` : ""}`,
+                                  )
+                                }
+                                className="h-7 w-7 p-0 text-slate-500 hover:bg-white/70 hover:text-[var(--aa-navy)]"
+                                title="Download PDF"
+                              >
+                                <Download className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  navigate(
+                                    `/app/sales/invoice-preview?sale_code=${encodeURIComponent(item.invoice_ref || "")}&doc=invoice&reprint=1&download=excel${item.ref_number ? `&customer_no=${encodeURIComponent(item.ref_number)}` : ""}`,
+                                  )
+                                }
+                                className="h-7 w-7 p-0 text-slate-500 hover:bg-white/70 hover:text-emerald-700"
+                                title="Download Excel"
+                              >
+                                <FileSpreadsheet className="h-4 w-4" />
                               </Button>
                               {GOODS_ISSUE_STATUSES.has(
                                 String(item.workflow_status || ""),

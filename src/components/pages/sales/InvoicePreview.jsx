@@ -13,7 +13,12 @@ import useQuery from "@/hooks/useQuery";
 import { useSelector } from "react-redux";
 import { _fetchApi, _postApi } from "@/redux/actions/api";
 import { Button } from "reactstrap";
-import { Printer } from "lucide-react";
+import { Download, FileSpreadsheet, Printer } from "lucide-react";
+import {
+  downloadElementPdf,
+  downloadRowsExcel,
+  invoiceExcelPayload,
+} from "@/utils/documentDownload";
 
 /** Prefer live facility phone/address/logo over a stale invoice snapshot. */
 function resolvePrintBusiness(invoiceBusiness, activeBusiness, facilityId) {
@@ -370,6 +375,10 @@ function InvoicePreview() {
   const productIdFilter = query.get("product_id");
   const lineIdFilter = query.get("line_id");
   const printAll = query.get("print_all") === "1" || query.get("print_all") === "true";
+  const downloadParam = String(query.get("download") || "")
+    .trim()
+    .toLowerCase();
+  const didDownloadRef = useRef(false);
   const autoPrint = query.get("auto_print") === "1" || query.get("auto_print") === "true";
   const reprintFromList =
     query.get("reprint") === "1" || query.get("reprint") === "true";
@@ -411,6 +420,7 @@ function InvoicePreview() {
   const [isLoading, setIsLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [didAutoPrint, setDidAutoPrint] = useState(false);
+  const [dispatchPrintArmed, setDispatchPrintArmed] = useState(true);
   const [batchPrintMode, setBatchPrintMode] = useState("vat");
   const [batchPrintInColor, setBatchPrintInColor] = useState(() =>
     Boolean(activeBusiness?.sales_invoice_print_in_color),
@@ -837,26 +847,65 @@ function InvoicePreview() {
   const recordPrint = useCallback(
     (document, done) => {
       if (!facilityId || !previewSaleCode) {
-        done?.();
-        return;
+        done?.({ success: false, message: "Invoice is required" });
+        return Promise.resolve({ success: false });
       }
-      _postApi(
-        "/api/v1/sale-workflows/record-print",
-        {
-          facilityId,
-          saleCode: previewSaleCode,
-          document,
-          updated_by: user?.id,
-        },
-        (response) => {
-          applyPrintCounts(response);
-          done?.(response);
-        },
-        () => done?.(),
-      );
+      return new Promise((resolve) => {
+        _postApi(
+          "/api/v1/sale-workflows/record-print",
+          {
+            facilityId,
+            saleCode: previewSaleCode,
+            document,
+            updated_by: user?.id,
+          },
+          (response) => {
+            applyPrintCounts(response);
+            done?.(response);
+            resolve(response || { success: true });
+          },
+          (err) => {
+            const failed = {
+              success: false,
+              message: err?.message || "Could not mark this document printed",
+            };
+            done?.(failed);
+            resolve(failed);
+          },
+        );
+      });
     },
     [facilityId, previewSaleCode, user?.id],
   );
+
+  const markDispatchBeforePrint = useCallback(async () => {
+    if (!isDispatchDoc) return true;
+    const response = await recordPrint("goods_issue");
+    if (!response?.success) {
+      toast.error(
+        response?.message ||
+          "Could not mark this invoice separated. Check the network and try again.",
+      );
+      return false;
+    }
+    return true;
+  }, [isDispatchDoc, recordPrint]);
+
+  useEffect(() => {
+    if (!autoPrint || !isDispatchDoc) {
+      setDispatchPrintArmed(true);
+      return undefined;
+    }
+    let cancelled = false;
+    setDispatchPrintArmed(false);
+    (async () => {
+      const marked = await markDispatchBeforePrint();
+      if (!cancelled) setDispatchPrintArmed(Boolean(marked));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [autoPrint, isDispatchDoc, markDispatchBeforePrint, previewSaleCode]);
 
   const closeAfterFirstInvoicePrint = useCallback(() => {
     if (!isInvoiceDoc || closedAfterPrintRef.current) return;
@@ -891,6 +940,7 @@ function InvoicePreview() {
   useEffect(() => {
     if (!autoPrint || isLoading) return undefined;
     if (isInvoiceDoc && invoiceAlreadyPrinted && !reprintFromList) return undefined;
+    if (isDispatchDoc && !dispatchPrintArmed) return undefined;
     if (printAll && printAllCopies.length === 0) return undefined;
     if (isInvoiceBatch && batchCopies.length === 0) return undefined;
     if (!printAll && !isInvoiceBatch && !resolvedInvoiceData) return undefined;
@@ -942,6 +992,8 @@ function InvoicePreview() {
     dispatchUsesComponentPrint,
     showThermalDeliveryOrder,
     leaveAutoDispatchPage,
+    dispatchPrintArmed,
+    isDispatchDoc,
   ]);
 
   useEffect(() => {
@@ -979,14 +1031,19 @@ function InvoicePreview() {
     navigate(-1);
   };
 
-  const handlePrintAll = () => {
+  const handlePrintAll = async () => {
     if (isInvoiceDoc && invoiceAlreadyPrinted && !reprintFromList) {
       toast.message("Already printed", {
         description: "Reprint this invoice from Invoice List.",
       });
       return;
     }
-    recordPrint(isDispatchDoc ? "goods_issue" : "invoice");
+    if (isDispatchDoc) {
+      const marked = await markDispatchBeforePrint();
+      if (!marked) return;
+    } else {
+      recordPrint("invoice");
+    }
     if (showThermalDeliveryOrder) {
       toast.message("Printing slip to content height", {
         description: `Set Scale to Actual size / 100%. Paper size should match the short ${dispatchDocLabel} — not 72 × 210 mm.`,
@@ -1007,12 +1064,56 @@ function InvoicePreview() {
     window.print();
   };
 
-  const handlePrintThermal = () => {
+  const downloadPreviewPdf = async () => {
+    const el =
+      document.querySelector(".invoice-container") ||
+      document.querySelector(".invoice-print-section");
+    try {
+      await downloadElementPdf(el, `${previewSaleCode || "invoice"}.pdf`);
+    } catch (error) {
+      console.error("PDF download failed:", error);
+      toast.error("Could not download PDF");
+    }
+  };
+
+  const downloadPreviewExcel = async () => {
+    try {
+      await downloadRowsExcel(
+        invoiceExcelPayload(resolvedInvoiceData, previewSaleCode),
+      );
+    } catch (error) {
+      console.error("Excel download failed:", error);
+      toast.error("Could not download Excel");
+    }
+  };
+
+  useEffect(() => {
+    if (!downloadParam || isLoading || didDownloadRef.current) return;
+    if (!resolvedInvoiceData) return;
+    didDownloadRef.current = true;
+    if (downloadParam === "excel") {
+      downloadPreviewExcel();
+      return;
+    }
+    if (downloadParam === "pdf") {
+      const timer = setTimeout(() => {
+        downloadPreviewPdf();
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [downloadParam, isLoading, resolvedInvoiceData]);
+
+  const handlePrintThermal = async () => {
     if (isInvoiceDoc && invoiceAlreadyPrinted && !reprintFromList) {
       toast.message("Already printed", {
         description: "Reprint this invoice from Invoice List.",
       });
       return;
+    }
+    if (isDispatchDoc) {
+      const marked = await markDispatchBeforePrint();
+      if (!marked) return;
     }
     toast.message("Check Paper size in the print dialog", {
       description:
@@ -1205,7 +1306,16 @@ function InvoicePreview() {
                 Colour
               </button>
             </div>
-            <Button color="primary" onClick={() => window.print()}>
+            <Button
+              color="primary"
+              onClick={async () => {
+                if (isDispatchDoc) {
+                  const marked = await markDispatchBeforePrint();
+                  if (!marked) return;
+                }
+                window.print();
+              }}
+            >
               <Printer className="inline w-4 h-4 mr-2" />
               Print all
             </Button>
@@ -1605,6 +1715,9 @@ function InvoicePreview() {
                       warehouseDualSignature
                       documentMode={documentMode}
                       paperSize={paperSize}
+                      onBeforePrint={
+                        isDispatchDoc ? markDispatchBeforePrint : undefined
+                      }
                       onCancel={handleCancel}
                     />
                   </div>
@@ -1702,6 +1815,14 @@ function InvoicePreview() {
                   {invoicePrintLockMessage}
                 </span>
               ) : null}
+              <Button color="secondary" outline onClick={downloadPreviewPdf}>
+                <Download className="inline w-4 h-4 mr-2" />
+                PDF
+              </Button>
+              <Button color="secondary" outline onClick={downloadPreviewExcel}>
+                <FileSpreadsheet className="inline w-4 h-4 mr-2" />
+                Excel
+              </Button>
               <Button
                 color="primary"
                 disabled={isInvoiceDoc && blockInvoicePrint}
@@ -1807,8 +1928,9 @@ function InvoicePreview() {
             printOnce={isInvoiceDoc}
             autoPrintOnce={
               (autoWillPrintInvoice && salesInvoiceUsesButtonPrint) ||
-              (autoPrint && dispatchUsesComponentPrint)
+              (autoPrint && dispatchUsesComponentPrint && dispatchPrintArmed)
             }
+            onBeforePrint={isDispatchDoc ? markDispatchBeforePrint : undefined}
             disablePrint={isInvoiceDoc && blockInvoicePrint}
             disablePrintReason={invoicePrintLockMessage}
             printCount={isInvoiceDoc ? invoicePrintCount : goodsIssuePrintCount}
@@ -1826,7 +1948,6 @@ function InvoicePreview() {
               isInvoiceDoc
                 ? closeAfterFirstInvoicePrint
                 : () => {
-                    recordPrint("goods_issue");
                     leaveAutoDispatchPage();
                   }
             }
@@ -1849,11 +1970,20 @@ function InvoicePreview() {
               </p>
             </div>
             <div className="flex items-center gap-2">
+              <Button color="secondary" outline onClick={downloadPreviewPdf}>
+                <Download className="inline w-4 h-4 mr-2" />
+                PDF
+              </Button>
+              <Button color="secondary" outline onClick={downloadPreviewExcel}>
+                <FileSpreadsheet className="inline w-4 h-4 mr-2" />
+                Excel
+              </Button>
               <Button
                 color="primary"
-                onClick={() => {
+                onClick={async () => {
+                  const marked = await markDispatchBeforePrint();
+                  if (!marked) return;
                   handlePrintThermalDeliveryOrder();
-                  recordPrint("goods_issue");
                 }}
               >
                 <Printer className="inline w-4 h-4 mr-2" />

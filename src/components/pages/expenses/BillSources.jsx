@@ -10,6 +10,8 @@ import {
   Wallet,
   Search,
   ScrollText,
+  Download,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -451,6 +453,36 @@ export default function BillSources() {
           >
             {config.label}
           </Badge>
+        );
+      },
+    },
+    {
+      title: "Download",
+      custom: true,
+      component: (item) => {
+        const isOperating = isExpenseBill(item);
+        const base = isOperating
+          ? `/app/expenses/billing/operating-expense-bill-pdf?invoice_ref=${encodeURIComponent(item.invoice_ref || "")}`
+          : `/app/expenses/billing/product-supplier-bill-pdf?invoice_ref=${encodeURIComponent(item.invoice_ref || "")}`;
+        return (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              title="Download PDF"
+              onClick={() => navigate(`${base}&download=pdf`)}
+              className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-[var(--aa-navy)]"
+            >
+              <Download className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              title="Download Excel"
+              onClick={() => navigate(`${base}&download=excel`)}
+              className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-emerald-700"
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+            </button>
+          </div>
         );
       },
     },

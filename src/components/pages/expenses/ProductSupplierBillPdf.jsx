@@ -9,7 +9,12 @@ import {
   formatNumberWithCommas,
   parseNumberFromFormatted,
 } from "@/utilities";
-import { Printer, X } from "lucide-react";
+import { Download, FileSpreadsheet, Printer, X } from "lucide-react";
+import {
+  billExcelPayload,
+  downloadElementPdf,
+  downloadRowsExcel,
+} from "@/utils/documentDownload";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import BusinessDocumentHeader from "@/components/common/BusinessDocumentHeader";
@@ -457,6 +462,10 @@ const ProductSupplierBillPdf = () => {
   const invoiceRef = useQuery().get("invoice_ref");
   const refNumber = useQuery().get("ref_number");
   const openForEdit = useQuery().get("edit") === "1";
+  const downloadParam = String(useQuery().get("download") || "")
+    .trim()
+    .toLowerCase();
+  const didDownloadRef = useRef(false);
   const [billData, setBillData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -594,6 +603,29 @@ const ProductSupplierBillPdf = () => {
     },
   });
 
+  const handleDownloadPdf = useCallback(async () => {
+    try {
+      await downloadElementPdf(
+        pdfRef.current,
+        `${invoiceRef || refNumber || "bill"}.pdf`,
+      );
+    } catch (error) {
+      console.error("PDF download failed:", error);
+      toast.error("Could not download PDF");
+    }
+  }, [invoiceRef, refNumber]);
+
+  const handleDownloadExcel = useCallback(async () => {
+    try {
+      await downloadRowsExcel(
+        billExcelPayload(billData, invoiceRef || refNumber),
+      );
+    } catch (error) {
+      console.error("Excel download failed:", error);
+      toast.error("Could not download Excel");
+    }
+  }, [billData, invoiceRef, refNumber]);
+
   const handlePrint = useCallback(() => {
     if (!pdfRef.current) {
       toast.error("Bill content is not ready to print yet.");
@@ -607,6 +639,22 @@ const ProductSupplierBillPdf = () => {
       toast.error("Unable to print bill. Please try again.");
     }
   }, [handleReactToPrint]);
+
+  useEffect(() => {
+    if (!downloadParam || loading || !billData || didDownloadRef.current) return;
+    didDownloadRef.current = true;
+    if (downloadParam === "excel") {
+      handleDownloadExcel();
+      return;
+    }
+    if (downloadParam === "pdf") {
+      const timer = setTimeout(() => {
+        handleDownloadPdf();
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [billData, downloadParam, handleDownloadExcel, handleDownloadPdf, loading]);
 
   const renderSkeletonFrame = () => (
     <div className="min-h-screen bg-gray-50 p-4">
@@ -725,6 +773,20 @@ const ProductSupplierBillPdf = () => {
               Edit costs
             </button>
           )}
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            className="px-3 py-0.5 text-sm bg-white text-[var(--aa-navy)] border border-[var(--aa-navy)] rounded flex items-center gap-1 hover:bg-slate-50 transition-colors"
+          >
+            <Download size={14} /> PDF
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadExcel}
+            className="px-3 py-0.5 text-sm bg-white text-emerald-800 border border-emerald-700 rounded flex items-center gap-1 hover:bg-emerald-50 transition-colors"
+          >
+            <FileSpreadsheet size={14} /> Excel
+          </button>
           <button
             onClick={handlePrint}
             className="px-3 py-0.5 text-sm bg-[var(--aa-navy)] text-white rounded flex items-center gap-1 hover:bg-blue-700 transition-colors"

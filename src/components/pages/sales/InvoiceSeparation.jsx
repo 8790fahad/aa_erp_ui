@@ -326,29 +326,59 @@ export default function InvoiceSeparation() {
     );
   };
 
-  const completeSeparation = (saleCode, packCount, done) => {
-    if (!activeBusiness?.id || !saleCode) {
-      done?.({ success: false });
-      return;
-    }
-    _postApi(
-      "/api/v1/sale-workflows/complete-separation",
-      {
-        facilityId: activeBusiness.id,
-        saleCode,
-        updated_by: user?.id,
-        note: `Printed and separated into ${packCount || 1} store invoice copies`,
-      },
-      (res) => {
-        if (res?.success) {
-          fetchAwaitingCount();
-          fetchOne(saleCode);
+  const completeSeparation = useCallback(
+    (saleCode, packCount) =>
+      new Promise((resolve) => {
+        if (!activeBusiness?.id || !saleCode) {
+          resolve({ success: false, message: "Invoice is required" });
+          return;
         }
-        done?.(res);
-      },
-      () => done?.({ success: false }),
-    );
-  };
+        _postApi(
+          "/api/v1/sale-workflows/complete-separation",
+          {
+            facilityId: activeBusiness.id,
+            saleCode,
+            updated_by: user?.id,
+            note: `Separated into ${packCount || 1} store invoice copies`,
+          },
+          (res) => {
+            if (res?.success) {
+              fetchAwaitingCount();
+              fetchOne(saleCode);
+            }
+            resolve(res || { success: false });
+          },
+          (err) =>
+            resolve({
+              success: false,
+              message: err?.message || "Could not mark this invoice separated",
+            }),
+        );
+      }),
+    [activeBusiness?.id, fetchAwaitingCount, fetchOne, user?.id],
+  );
+
+  const markPackPrinted = useCallback(
+    (pack) =>
+      new Promise((resolve) => {
+        _postApi(
+          "/api/v1/sale-workflows/fulfillment/print",
+          {
+            facilityId: activeBusiness.id,
+            id: pack.id,
+            packCode: pack.pack_code,
+            updated_by: user?.id,
+          },
+          (res) => resolve(res || { success: false }),
+          (err) =>
+            resolve({
+              success: false,
+              message: err?.message || "Could not mark this copy printed",
+            }),
+        );
+      }),
+    [activeBusiness?.id, user?.id],
+  );
 
   const openPrintPreview = (pack, line) => {
     navigate(
@@ -368,43 +398,42 @@ export default function InvoiceSeparation() {
     );
   };
 
-  const openBranchInvoice = (pack, line) => {
+  const openBranchInvoice = async (pack, line) => {
     if (!activeBusiness?.id || !pack) return;
     const alreadyPrinted = isPackPrinted(pack);
     if (alreadyPrinted && !canReprintGoodsIssue && !canSeparate) {
       denyReprint();
       return;
     }
-    const afterPreview = () => {
-      setPrintingId(null);
-      fetchPacks();
+    setPrintingId(line?.id || pack.id);
+    try {
       if (canSeparate) {
-        completeSeparation(pack.sale_code || selected?.sale_code, packs.length);
-      }
-    };
-    // Same as Verification: one click opens the page, and that page opens
-    // the print dialog. Marking the copy printed does not hold the click.
-    openPrintPreview(pack, line);
-    afterPreview();
-    if (alreadyPrinted && !canReprintGoodsIssue) return;
-    if (!alreadyPrinted) return;
-    _postApi(
-      "/api/v1/sale-workflows/fulfillment/print",
-      {
-        facilityId: activeBusiness.id,
-        id: pack.id,
-        packCode: pack.pack_code,
-        updated_by: user?.id,
-      },
-      (res) => {
-        if (!res?.success) {
-          toast.error(res?.message || "Could not mark this copy printed");
+        const marked = await completeSeparation(
+          pack.sale_code || selected?.sale_code,
+          packs.length,
+        );
+        if (!marked?.success) {
+          toast.error(
+            marked?.message ||
+              "Could not mark this invoice separated. Check the network and try again.",
+          );
+          return;
         }
-      },
-      () => {
-        toast.error("Could not mark this copy printed");
-      },
-    );
+      } else if (!alreadyPrinted) {
+        const marked = await markPackPrinted(pack);
+        if (!marked?.success) {
+          toast.error(
+            marked?.message ||
+              "Could not mark this copy printed. Check the network and try again.",
+          );
+          return;
+        }
+      }
+      openPrintPreview(pack, line);
+      fetchPacks();
+    } finally {
+      setPrintingId(null);
+    }
   };
 
   const printPreviewUrl = useCallback(
@@ -471,7 +500,7 @@ export default function InvoiceSeparation() {
   );
 
   const openPrintAllPreview = useCallback(
-    (codes, packList) => {
+    async (codes, packList) => {
       const unique = [...new Set((codes || []).filter(Boolean))];
       if (!unique.length) {
         setPrintingAll(false);
@@ -482,20 +511,44 @@ export default function InvoiceSeparation() {
       const pendingCodes = unique.filter((code) =>
         pendingRows.some((row) => row.sale_code === code),
       );
-      navigate(printPreviewUrl(unique));
-      setPrintingAll(false);
-      fetchPacks();
-      pendingCodes.forEach((code) => {
-        const count = packList.filter((pack) => pack.sale_code === code).length;
-        completeSeparation(code, count || packs.length);
-      });
-      if (!toMark.length) return;
-      if (pendingCodes.length) return;
-      markPacksPrinted(toMark, (failed) => {
-        if (failed) toast.error("Some copies could not be marked printed");
-      });
+      try {
+        for (const code of pendingCodes) {
+          const count = packList.filter((pack) => pack.sale_code === code).length;
+          const marked = await completeSeparation(code, count || packs.length);
+          if (!marked?.success) {
+            toast.error(
+              marked?.message ||
+                `Could not mark ${code} separated. Check the network and try again.`,
+            );
+            return;
+          }
+        }
+        if (!pendingCodes.length && toMark.length) {
+          const failed = await new Promise((resolve) => {
+            markPacksPrinted(toMark, resolve);
+          });
+          if (failed) {
+            toast.error(
+              "Some copies could not be marked printed. Check the network and try again.",
+            );
+            return;
+          }
+        }
+        navigate(printPreviewUrl(unique));
+        fetchPacks();
+      } finally {
+        setPrintingAll(false);
+      }
     },
-    [fetchPacks, markPacksPrinted, navigate, pendingRows, packs.length, printPreviewUrl],
+    [
+      completeSeparation,
+      fetchPacks,
+      markPacksPrinted,
+      navigate,
+      pendingRows,
+      packs.length,
+      printPreviewUrl,
+    ],
   );
 
   const printAllInvoices = () => {
