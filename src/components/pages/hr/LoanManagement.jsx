@@ -916,9 +916,9 @@ const LoanManagement = () => {
 
   const receiveInvestmentPayment = () => {
     if (!investmentPerson?.id) return;
-    const amount = parseFormattedNumber(receiptAmount);
+    const amount = parseFloat(parseFormattedNumber(receiptAmount));
     const outstanding = investmentCurrentBalance(investmentPerson);
-    if (!amount || amount <= 0) {
+    if (!Number.isFinite(amount) || amount <= 0) {
       toast.error("Enter the amount received");
       return;
     }
@@ -2773,7 +2773,8 @@ const LoanManagement = () => {
                         <div className="overflow-hidden rounded-md border border-slate-200 text-sm">
                           {(() => {
                             const principal =
-                              parseFormattedNumber(receiptAmount) || 0;
+                              parseFloat(parseFormattedNumber(receiptAmount)) ||
+                              0;
                             const profitAmt =
                               parseFloat(parseFormattedNumber(receiptProfit)) ||
                               0;
