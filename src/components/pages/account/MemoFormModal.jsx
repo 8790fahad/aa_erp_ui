@@ -26,6 +26,8 @@ import {
 import SupplierRegisteration from "../suppliers/SupplierRegisteration";
 import { filterSuppliersByVendorType, filterSuppliersByAllowedTypes } from "@/utils/vendorType";
 import { getUserFunctionalities, allowedVendorFetchTypes } from "@/lib/access";
+import TypeaheadCustom from "@/common/Custom/TypeaheadCustom";
+import "react-bootstrap-typeahead/css/Typeahead.css";
 
 const inputClass =
   "h-10 w-full rounded-md border border-slate-200 px-3 text-sm outline-none focus:border-[var(--aa-navy,#0f2744)] focus:ring-1 focus:ring-[var(--aa-navy,#0f2744)]";
@@ -101,6 +103,49 @@ export default function MemoFormModal({
   const [showCreateSupplier, setShowCreateSupplier] = useState(false);
   const fileInputRef = useRef(null);
   const attachmentUploading = files.some((doc) => doc.uploading);
+  const supplierOptions = useMemo(() => {
+    if (
+      form.supplier_number &&
+      !expenseSuppliers.some(
+        (supplier) => supplier.supplier_number === form.supplier_number,
+      )
+    ) {
+      return [
+        {
+          supplier_number: form.supplier_number,
+          supplier_name: form.supplier_name || form.supplier_number,
+          supplier_code: form.supplier_code || "",
+        },
+        ...expenseSuppliers,
+      ];
+    }
+    return expenseSuppliers;
+  }, [
+    expenseSuppliers,
+    form.supplier_number,
+    form.supplier_name,
+    form.supplier_code,
+  ]);
+  const selectedSupplier = useMemo(() => {
+    if (!form.supplier_number) return [];
+    const found = supplierOptions.find(
+      (supplier) => supplier.supplier_number === form.supplier_number,
+    );
+    return found
+      ? [found]
+      : [
+          {
+            supplier_number: form.supplier_number,
+            supplier_name: form.supplier_name || form.supplier_number,
+            supplier_code: form.supplier_code || "",
+          },
+        ];
+  }, [
+    supplierOptions,
+    form.supplier_number,
+    form.supplier_name,
+    form.supplier_code,
+  ]);
 
   const grandTotal = useMemo(
     () =>
@@ -435,20 +480,26 @@ export default function MemoFormModal({
                       New
                     </button>
                   </div>
-                  <select
-                    name="supplier_number"
-                    value={form.supplier_number}
-                    onChange={(e) => {
-                      const selectedSupplier = supplierList.find(
-                        (s) => s.supplier_number === e.target.value,
-                      );
-                      if (selectedSupplier) {
+                  <TypeaheadCustom
+                    id="memo-supplier-typeahead"
+                    options={supplierOptions}
+                    labelKey={(supplier) =>
+                      supplier.supplier_name || supplier.supplier_number || ""
+                    }
+                    selected={selectedSupplier}
+                    placeholder="Select supplier..."
+                    fixed
+                    flip
+                    clearButton
+                    className="w-full [&_.rbt-input-main]:h-10 [&_.rbt-input-main]:rounded-md [&_.rbt-input-main]:border [&_.rbt-input-main]:border-slate-200 [&_.rbt-input-main]:px-3 [&_.rbt-input-main]:text-sm [&_.rbt-menu]:z-[80] [&_.rbt-menu]:max-h-60"
+                    onChange={(items) => {
+                      const chosen = items[0];
+                      if (chosen) {
                         setForm((prev) => ({
                           ...prev,
-                          supplier_name: selectedSupplier.supplier_name || "",
-                          supplier_code: selectedSupplier.supplier_code || "",
-                          supplier_number:
-                            selectedSupplier.supplier_number || "",
+                          supplier_name: chosen.supplier_name || "",
+                          supplier_code: chosen.supplier_code || "",
+                          supplier_number: chosen.supplier_number || "",
                         }));
                       } else {
                         setForm((prev) => ({
@@ -460,28 +511,7 @@ export default function MemoFormModal({
                       }
                       setErrors((prev) => ({ ...prev, supplier_number: "" }));
                     }}
-                    className={`${inputClass} ${
-                      !form.supplier_number ? "text-slate-400" : ""
-                    }`}
-                  >
-                    <option value="">Select supplier...</option>
-                    {form.supplier_number &&
-                      !expenseSuppliers.some(
-                        (s) => s.supplier_number === form.supplier_number,
-                      ) && (
-                        <option value={form.supplier_number}>
-                          {form.supplier_name || form.supplier_number}
-                        </option>
-                      )}
-                    {expenseSuppliers.map((supplier) => (
-                      <option
-                        key={supplier.supplier_number}
-                        value={supplier.supplier_number}
-                      >
-                        {supplier.supplier_name}
-                      </option>
-                    ))}
-                  </select>
+                  />
                   {form.supplier_number ? (
                     <span className="mt-1 block text-[11px] text-slate-500">
                       Supplier No:{" "}
