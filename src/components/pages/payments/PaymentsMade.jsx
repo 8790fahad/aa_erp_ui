@@ -8,6 +8,8 @@ import {
   CreditCard,
   HandCoins,
   MoreVerticalIcon,
+  Download,
+  FileSpreadsheet,
   Pencil,
   Printer,
   RotateCcw,
@@ -366,15 +368,18 @@ export default function PaymentsMade() {
     );
   };
 
-  const openReceipt = (item) => {
+  const receiptUrl = (item, download) => {
     const ref = item.receipt_no || "";
-    navigate(
-      `/app/purchase/supplier-payment-receipt?ref_number=${encodeURIComponent(
-        ref,
-      )}&pv_code=${encodeURIComponent(ref)}&supplier_no=${encodeURIComponent(
-        item.supplier_no || "",
-      )}`,
-    );
+    const extra = download ? `&download=${encodeURIComponent(download)}` : "";
+    return `/app/purchase/supplier-payment-receipt?ref_number=${encodeURIComponent(
+      ref,
+    )}&pv_code=${encodeURIComponent(ref)}&supplier_no=${encodeURIComponent(
+      item.supplier_no || "",
+    )}${extra}`;
+  };
+
+  const openReceipt = (item) => {
+    navigate(receiptUrl(item));
   };
 
   const fields = [
@@ -487,6 +492,14 @@ export default function PaymentsMade() {
               <DropdownMenuItem onClick={() => openReceipt(item)}>
                 <Printer className="mr-2 h-4 w-4" />
                 View receipt
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => navigate(receiptUrl(item, "pdf"))}>
+                <Download className="mr-2 h-4 w-4" />
+                Download PDF
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => navigate(receiptUrl(item, "excel"))}>
+                <FileSpreadsheet className="mr-2 h-4 w-4" />
+                Download Excel
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

@@ -560,6 +560,7 @@ export const modules = [
           },
           { title: "Imprest" },
           { title: "Pay Bill" },
+          { title: "Cash transfer" },
           { title: "Special Invoice Treatment" },
         ],
         access: [

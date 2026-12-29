@@ -1,6 +1,6 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable react/prop-types */
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,7 +57,10 @@ import moment from "moment";
 import ExcelJS from "exceljs";
 import jsPDF from "jspdf";
 import StructureTree from "../StructureTree";
-import { AccountChart3D } from "../3d";
+
+const AccountChart3D = lazy(() =>
+  import("../3d").then((mod) => ({ default: mod.AccountChart3D })),
+);
 
 function natureLabel(a) {
   const nature = (a?.accountNature || a?.account_nature || "")
@@ -943,7 +946,15 @@ export default function AccountChart() {
               Drag to rotate · scroll to zoom
             </p>
           </div>
-          <AccountChart3D accounts={mapAccountsFor3D(filteredAccounts)} />
+          <Suspense
+            fallback={
+              <div className="flex h-[420px] items-center justify-center text-sm text-slate-300">
+                Loading 3D view…
+              </div>
+            }
+          >
+            <AccountChart3D accounts={mapAccountsFor3D(filteredAccounts)} />
+          </Suspense>
         </div>
       ) : viewMode === "tree" ? (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">

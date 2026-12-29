@@ -6,7 +6,12 @@ import { _fetchApi } from "@/redux/actions/api";
 import { useSelector } from "react-redux";
 import moment from "moment";
 import { formatNumber1, toWordsconver } from "@/components/router/utilities";
-import { Printer, X } from "lucide-react";
+import { Download, FileSpreadsheet, Printer, X } from "lucide-react";
+import {
+  downloadElementPdf,
+  downloadRowsExcel,
+  payBillExcelPayload,
+} from "@/utils/documentDownload";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import BusinessDocumentHeader from "@/components/common/BusinessDocumentHeader";
@@ -554,8 +559,13 @@ SupplierPaymentReceiptHTML.propTypes = {
 
 const SupplierPaymentReceiptPdf = () => {
   const { activeBusiness } = useSelector((state) => state.auth);
-  const ref_number = useQuery().get("ref_number");
-  const pv_code = useQuery().get("pv_code");
+  const query = useQuery();
+  const ref_number = query.get("ref_number");
+  const pv_code = query.get("pv_code");
+  const downloadParam = String(query.get("download") || "")
+    .trim()
+    .toLowerCase();
+  const didDownloadRef = useRef(false);
   const [paymentData, setPaymentData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [paperSize, setPaperSize] = useState("a5");
@@ -613,6 +623,53 @@ const SupplierPaymentReceiptPdf = () => {
       toast.error("Unable to print receipt. Please try again.");
     },
   });
+
+  const handleDownloadPdf = useCallback(async () => {
+    try {
+      await downloadElementPdf(
+        receiptRef.current,
+        `${pv_code || ref_number || "pay-bill"}.pdf`,
+      );
+    } catch (error) {
+      console.error("PDF download failed:", error);
+      toast.error("Could not download PDF");
+    }
+  }, [pv_code, ref_number]);
+
+  const handleDownloadExcel = useCallback(async () => {
+    try {
+      await downloadRowsExcel(
+        payBillExcelPayload(paymentData, pv_code || ref_number),
+      );
+    } catch (error) {
+      console.error("Excel download failed:", error);
+      toast.error("Could not download Excel");
+    }
+  }, [paymentData, pv_code, ref_number]);
+
+  useEffect(() => {
+    if (!downloadParam || loading || !paymentData || didDownloadRef.current) {
+      return undefined;
+    }
+    didDownloadRef.current = true;
+    if (downloadParam === "excel") {
+      handleDownloadExcel();
+      return undefined;
+    }
+    if (downloadParam === "pdf") {
+      const timer = setTimeout(() => {
+        handleDownloadPdf();
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [
+    downloadParam,
+    handleDownloadExcel,
+    handleDownloadPdf,
+    loading,
+    paymentData,
+  ]);
 
   const handlePrint = useCallback(() => {
     if (!receiptRef.current) {
@@ -761,6 +818,20 @@ const SupplierPaymentReceiptPdf = () => {
               Colour
             </button>
           </div>
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            className="px-3 py-0.5 text-sm bg-white text-[var(--aa-navy)] border border-[var(--aa-navy)] rounded flex items-center gap-1 hover:bg-slate-50 transition-colors"
+          >
+            <Download size={14} /> PDF
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadExcel}
+            className="px-3 py-0.5 text-sm bg-white text-emerald-800 border border-emerald-700 rounded flex items-center gap-1 hover:bg-emerald-50 transition-colors"
+          >
+            <FileSpreadsheet size={14} /> Excel
+          </button>
           <button
             onClick={handlePrint}
             className="px-3 py-0.5 text-sm bg-[var(--aa-navy)] text-white rounded flex items-center gap-1 hover:bg-blue-700 transition-colors"

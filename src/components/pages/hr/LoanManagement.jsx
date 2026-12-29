@@ -309,13 +309,13 @@ const LoanManagement = () => {
 
   useEffect(() => {
     if (!facilityId) return;
+    fetchChartAccounts();
+    fetchLoanSetups();
+    fetchBankAccounts();
+    fetchCashAccounts();
     if (!isInvestmentPage) {
       fetchLoans();
       fetchEmployees();
-      fetchChartAccounts();
-      fetchLoanSetups();
-      fetchBankAccounts();
-      fetchCashAccounts();
     }
   }, [facilityId, isInvestmentPage]);
 
@@ -804,6 +804,10 @@ const LoanManagement = () => {
     setShowNewInvestment(false);
     setAssociatePanelOpen(true);
     setInvestmentPerson(person);
+    fetchChartAccounts();
+    fetchLoanSetups();
+    fetchBankAccounts();
+    fetchCashAccounts();
     setInvestmentAmount(principalInputValue(person.investmentOpeningBalance));
     setInvestmentDate(
       person.investmentOpeningDate

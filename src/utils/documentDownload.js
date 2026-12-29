@@ -144,6 +144,110 @@ export function billExcelPayload(billData, invoiceRef) {
   };
 }
 
+function paymentLegs(data) {
+  if (Array.isArray(data?.payment_legs) && data.payment_legs.length) {
+    return data.payment_legs;
+  }
+  if (Array.isArray(data?.items) && data.items.length) {
+    return data.items;
+  }
+  return [
+    {
+      mode_of_payment:
+        data?.mode_of_payment || data?.payment_method || data?.payment_type || "",
+      amount: data?.amount_paid ?? data?.cost ?? data?.amount ?? 0,
+      account:
+        data?.account_info?.name || data?.bank_name || data?.account_name || "",
+    },
+  ];
+}
+
+export function paymentExcelPayload(data, receiptNo) {
+  const code =
+    receiptNo ||
+    data?.invoice_ref ||
+    data?.reference_number ||
+    data?.receipt_no ||
+    "payment";
+  const party =
+    data?.fullname ||
+    data?.customer_name ||
+    data?.customer?.customer_name ||
+    "";
+  return {
+    filename: `${code}.xlsx`,
+    sheetName: "Payment",
+    columns: [
+      { header: "Receipt", key: "receipt", width: 18 },
+      { header: "Customer", key: "party", width: 28 },
+      { header: "Date", key: "date", width: 16 },
+      { header: "#", key: "no", width: 6 },
+      { header: "Mode", key: "mode", width: 16 },
+      { header: "Account", key: "account", width: 24 },
+      { header: "Amount", key: "amount", width: 14 },
+      { header: "Note", key: "note", width: 32 },
+    ],
+    rows: paymentLegs(data).map((leg, index) => ({
+      receipt: code,
+      party,
+      date: data?.transaction_date || data?.date || "",
+      no: index + 1,
+      mode: leg.mode_of_payment || leg.mode || "",
+      account:
+        leg.account ||
+        leg.bank_name ||
+        data?.account_info?.name ||
+        data?.bank_name ||
+        "",
+      amount: Number(leg.amount ?? data?.amount_paid ?? data?.cost ?? 0),
+      note: data?.description || data?.narration || "",
+    })),
+  };
+}
+
+export function payBillExcelPayload(data, receiptNo) {
+  const code =
+    receiptNo ||
+    data?.reference_number ||
+    data?.ref_number ||
+    data?.receipt_no ||
+    data?.invoice_ref ||
+    "pay-bill";
+  const party =
+    data?.supplier_name ||
+    data?.vendor_name ||
+    data?.payee ||
+    "";
+  return {
+    filename: `${code}.xlsx`,
+    sheetName: "Pay bill",
+    columns: [
+      { header: "Receipt", key: "receipt", width: 18 },
+      { header: "Payee", key: "party", width: 28 },
+      { header: "Date", key: "date", width: 16 },
+      { header: "#", key: "no", width: 6 },
+      { header: "Mode", key: "mode", width: 16 },
+      { header: "Account", key: "account", width: 24 },
+      { header: "Amount", key: "amount", width: 14 },
+      { header: "Note", key: "note", width: 32 },
+    ],
+    rows: paymentLegs(data).map((leg, index) => ({
+      receipt: code,
+      party,
+      date: data?.transaction_date || data?.date || "",
+      no: index + 1,
+      mode: leg.mode_of_payment || leg.mode || data?.mode_of_payment || "",
+      account:
+        leg.account ||
+        data?.account_info?.name ||
+        data?.bank_name ||
+        "",
+      amount: Number(leg.amount ?? data?.amount_paid ?? data?.amount ?? 0),
+      note: data?.narration || data?.description || "",
+    })),
+  };
+}
+
 export function fetchApiJson(fetchFn, url) {
   return new Promise((resolve, reject) => {
     fetchFn(

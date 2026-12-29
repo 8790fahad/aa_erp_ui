@@ -13,6 +13,8 @@ import {
   X,
   Loader2,
   Check,
+  Download,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -852,6 +854,19 @@ export default function PayBills() {
     );
   };
   const navigate = useNavigate();
+  const billDocumentUrl = (item) => {
+    const ref = String(item?.invoice_ref || item?.ref_number || "");
+    const kind = String(item?.bill_type || "").toLowerCase();
+    const expense =
+      kind === "expense" ||
+      kind.includes("operating") ||
+      ref.startsWith("EP-") ||
+      ref.startsWith("DE/");
+    const path = expense
+      ? "/app/expenses/billing/operating-expense-bill-pdf"
+      : "/app/expenses/billing/product-supplier-bill-pdf";
+    return `${path}?invoice_ref=${encodeURIComponent(ref)}`;
+  };
   const handleApplyAdvance = (invoiceRef) => {
     if (applyingAdvance) return;
     setApplyingAdvance(invoiceRef);
@@ -940,13 +955,7 @@ export default function PayBills() {
         <div
           className="text-blue-600 font-medium text-center"
           style={{ cursor: "pointer" }}
-          onClick={() =>
-            navigate(
-              `/app/expenses/billing/operating-expense-bill-pdf?invoice_ref=${
-                item.invoice_ref || item.ref_number
-              }`
-            )
-          }
+          onClick={() => navigate(billDocumentUrl(item))}
         >
           {item.invoice_ref || item.ref_number || "-"}
         </div>
@@ -1034,6 +1043,30 @@ export default function PayBills() {
           />
         );
       },
+    },
+    {
+      title: "DOWNLOAD",
+      custom: true,
+      component: (item) => (
+        <div className="flex items-center justify-end gap-1">
+          <button
+            type="button"
+            title="Download PDF"
+            onClick={() => navigate(`${billDocumentUrl(item)}&download=pdf`)}
+            className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-[var(--aa-navy)]"
+          >
+            <Download className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            title="Download Excel"
+            onClick={() => navigate(`${billDocumentUrl(item)}&download=excel`)}
+            className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-emerald-700"
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+          </button>
+        </div>
+      ),
     },
     {
       title: "BALANCE DUE",
@@ -1632,6 +1665,7 @@ export default function PayBills() {
                   <td className="px-4 py-3 text-sm text-gray-900 text-right">
                     ₦{formatNumber1(totalPayment)}
                   </td>
+                  <td className="px-4 py-3 text-sm text-gray-900 text-right" />
                   <td className="px-4 py-3 text-sm text-gray-900 text-right">
                     ₦{formatNumber1(totalOpenBalance - totalPayment)}
                   </td>

@@ -114,6 +114,7 @@ export const EXPLICIT_ONLY_PRIVILEGES = [
   "Transfer",
   "Imprest",
   "Pay Bill",
+  "Cash transfer",
   "Special Invoice Treatment",
   "Dashboard Revenue",
   "Dashboard COGS",

@@ -7,6 +7,8 @@ import {
   Banknote,
   MoreVerticalIcon,
   Pencil,
+  Download,
+  FileSpreadsheet,
   Printer,
   RefreshCw,
   Search,
@@ -251,20 +253,24 @@ export default function ReceivedFunds() {
     if (!next) setEditReverseItem(null);
   };
 
-  const printReceipt = (item) => {
+  const documentUrl = (item, download) => {
+    const extra = download ? `&download=${encodeURIComponent(download)}` : "";
     if (item?.direction === "applied" && item?.invoice_ref) {
-      navigate(
-        `/app/sales/invoice-preview?sale_code=${encodeURIComponent(
-          item.invoice_ref,
-        )}&doc=invoice`,
-      );
-      return;
+      return `/app/sales/invoice-preview?sale_code=${encodeURIComponent(
+        item.invoice_ref,
+      )}&doc=invoice${extra}`;
     }
-    navigate(
-      `/app/customers/view-receipt/print?invoice_ref=${encodeURIComponent(
-        item.receipt_no,
-      )}&customer_no=${encodeURIComponent(item.customer_no || "")}`,
-    );
+    return `/app/customers/view-receipt/print?invoice_ref=${encodeURIComponent(
+      item.receipt_no || "",
+    )}&customer_no=${encodeURIComponent(item.customer_no || "")}${extra}`;
+  };
+
+  const printReceipt = (item) => {
+    navigate(documentUrl(item));
+  };
+
+  const downloadDocument = (item, kind) => {
+    navigate(documentUrl(item, kind));
   };
 
   const historyFields = useMemo(
@@ -409,6 +415,14 @@ export default function ReceivedFunds() {
                     Print receipt
                   </DropdownMenuItem>
                 )}
+                <DropdownMenuItem onClick={() => downloadDocument(item, "pdf")}>
+                  <Download className="mr-2 h-4 w-4" />
+                  Download PDF
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => downloadDocument(item, "excel")}>
+                  <FileSpreadsheet className="mr-2 h-4 w-4" />
+                  Download Excel
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

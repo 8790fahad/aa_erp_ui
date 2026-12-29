@@ -116,6 +116,19 @@ export default defineConfig({
       },
     },
   },
+  optimizeDeps: {
+    // Pre-bundle packages discovered after first paint. Late discovery rewrites
+    // node_modules/.vite and makes in-flight requests fail with 504 Outdated Optimize Dep.
+    include: [
+      "pouchdb-browser",
+      "pouchdb-find",
+      "three",
+      "@react-three/fiber",
+    ],
+    // Avast quarantines the generated @react-three_drei.js prebundle, which
+    // leaves the map behind and makes Vite answer 504 Outdated Optimize Dep.
+    exclude: ["@react-three/drei"],
+  },
   build: {
     target: 'es2015', // Single target - ensures all modern syntax is transpiled
     cssTarget: 'chrome80', // CSS compatibility target

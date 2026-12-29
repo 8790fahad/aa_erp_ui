@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   CreditCard,
   Download,
+  FileSpreadsheet,
   Nfc,
   Eye,
   History,
@@ -36,6 +37,10 @@ import { toast } from "sonner";
 import { _fetchApi, _postApi } from "@/redux/actions/api";
 import { hasFullAccess, isBusinessOwner, DISCOUNT_COLLECTION_PRIVILEGE, HAND_IN_PRIVILEGE, RECONCILIATION_HISTORY_PRIVILEGE, COLLECTION_RECONCILIATION_PRIVILEGE } from "@/lib/access";
 import { formatNumber1 } from "@/components/router/utilities";
+import {
+  downloadRowsExcel,
+  invoiceExcelPayload,
+} from "@/utils/documentDownload";
 import {
   POSTING_DATE_MIN,
   getPostingDateMax,
@@ -63,6 +68,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import TillUserTransferDialog from "@/components/pages/payments/TillUserTransferDialog";
 import { useAdvancePaymentAccounts, isCashInHandHead } from "@/components/common/useAdvancePaymentAccounts";
 import { WorkflowStatusBadge, isEditableSalesInvoiceStatus, isProcessedSalesInvoiceStatus, alreadyProcessedInvoiceMessage } from "@/lib/saleWorkflowStatus.js";
 import useScanDetection from "@/hooks/useScanDetection";
@@ -136,29 +142,29 @@ function TillSummaryCard({
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-shadow hover:border-[var(--aa-accent)] hover:shadow-md">
       <button type="button" onClick={onOpen} className="w-full text-left">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate-500">
-            <Icon className={`h-4 w-4 ${iconClass}`} />
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate-500">
+          <Icon className={`h-4 w-4 ${iconClass}`} />
             {title}
-          </div>
-          <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[var(--aa-navy)]">
-            Open till
-            <ChevronRight className="h-3.5 w-3.5" />
-          </span>
         </div>
+        <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[var(--aa-navy)]">
+          Open till
+          <ChevronRight className="h-3.5 w-3.5" />
+        </span>
+      </div>
         <p
           className={`mt-2 text-2xl font-semibold tabular-nums ${cleared ? "text-slate-400" : amountClass}`}
         >
-          ₦{formatNumber1(retire)}
-        </p>
+        ₦{formatNumber1(retire)}
+      </p>
         {showTransferOut ? (
-          <p className="mt-1 text-xs text-slate-500">
+      <p className="mt-1 text-xs text-slate-500">
             Cash transferred out: ₦{formatNumber1(transferredOut)}
-          </p>
+      </p>
         ) : (
           <p className="mt-1 text-xs text-slate-500">{note}</p>
         )}
-      </button>
+    </button>
       {onBankTransfer ? (
         <button
           type="button"
@@ -280,13 +286,17 @@ function TillHubDialog({
   imprestTotal,
   payBillTotal,
   cashTransferOutTotal = 0,
+  userTillInTotal = 0,
+  userTillOutTotal = 0,
   pendingCount,
   canImprest,
   canPayBill,
   canBankTransfer = false,
+  canUserTillTransfer = false,
   onImprest,
   onPayBill,
   onBankTransfer,
+  onUserTillTransfer,
   onViewCollected,
   onDownload,
   downloadingKind = null,
@@ -305,7 +315,7 @@ function TillHubDialog({
           <DialogTitle>{modeLabel} till</DialogTitle>
           <DialogDescription>
             {showCashTransfer
-              ? "Collections minus Imprest, Pay Bill, and cash transferred to bank."
+              ? "Collections plus cash received from users, minus Imprest, Pay Bill, bank transfer, and cash sent to users."
               : "Collections minus Imprest and Pay Bill."}
           </DialogDescription>
         </DialogHeader>
@@ -352,6 +362,28 @@ function TillHubDialog({
               }
             />
           ) : null}
+          {showCashTransfer && Number(userTillInTotal) > 0.005 ? (
+            <TillLine
+              label="Received from users"
+              value={userTillInTotal}
+              onDownload={() => onDownload?.("user_till_in")}
+              downloading={
+                downloadingKind === "user_till_in" || downloadingKind === "all"
+              }
+            />
+          ) : null}
+          {showCashTransfer && Number(userTillOutTotal) > 0.005 ? (
+            <TillLine
+              label="Sent to users"
+              value={userTillOutTotal}
+              tone="minus"
+              prefix="− "
+              onDownload={() => onDownload?.("user_till_out")}
+              downloading={
+                downloadingKind === "user_till_out" || downloadingKind === "all"
+              }
+            />
+          ) : null}
           {Number(handed) > 0.05 ? (
             <TillLine
               label={toSafe ? "Moved to Safe" : "On History"}
@@ -377,7 +409,7 @@ function TillHubDialog({
 
         <div
           className={`grid gap-2 ${
-            showCashTransfer ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"
+            showCashTransfer ? "grid-cols-2" : "grid-cols-2"
           }`}
         >
           <TillSpendButton
@@ -398,6 +430,14 @@ function TillHubDialog({
               icon={ArrowRightLeft}
               allowed={canBankTransfer}
               onClick={onBankTransfer}
+            />
+          ) : null}
+          {showCashTransfer ? (
+            <TillSpendButton
+              title="Cash transfer"
+              icon={ArrowRightLeft}
+              allowed={canUserTillTransfer}
+              onClick={onUserTillTransfer}
             />
           ) : null}
         </div>
@@ -436,6 +476,8 @@ async function downloadTillExcel({
   imprest,
   payBills,
   cashTransfersOut,
+  userTillIn,
+  userTillOut,
   handedToSafe = 0,
   retire,
 }) {
@@ -524,6 +566,30 @@ async function downloadTillExcel({
       cashTransfersOut?.total,
     );
   }
+  if (
+    modeLabel === "Cash" &&
+    (section === "all" || section === "user_till_in")
+  ) {
+    addSheet(
+      "Received from users",
+      columns,
+      userTillIn?.lines,
+      "Received from users total",
+      userTillIn?.total,
+    );
+  }
+  if (
+    modeLabel === "Cash" &&
+    (section === "all" || section === "user_till_out")
+  ) {
+    addSheet(
+      "Sent to users",
+      columns,
+      userTillOut?.lines,
+      "Sent to users total",
+      userTillOut?.total,
+    );
+  }
   if (section === "all") {
     const ws = wb.addWorksheet("Summary");
     ws.addRow([`${modeLabel} till summary`]);
@@ -542,6 +608,14 @@ async function downloadTillExcel({
       summaryRows.push([
         "Cash transferred out",
         Number(cashTransfersOut?.total) || 0,
+      ]);
+      summaryRows.push([
+        "Received from users",
+        Number(userTillIn?.total) || 0,
+      ]);
+      summaryRows.push([
+        "Sent to users",
+        Number(userTillOut?.total) || 0,
       ]);
     }
     summaryRows.push(
@@ -576,7 +650,11 @@ async function downloadTillExcel({
         ? "pay-bill"
         : section === "cash_transfer"
           ? "cash-transfer"
-          : section;
+        : section === "user_till_in"
+          ? "user-till-in"
+        : section === "user_till_out"
+          ? "user-till-out"
+        : section;
   a.download = `${slug}-till-${part}-${fromDate}-to-${toDate}.xlsx`;
   a.click();
   window.URL.revokeObjectURL(url);
@@ -639,6 +717,7 @@ const IMPREST_PRIVILEGE = "Imprest";
 const PAY_BILL_PRIVILEGE = "Pay Bill";
 const CASH_TRANSFER_PRIVILEGE = "Cash Flow Entries";
 const FUNDS_TRANSFER_PRIVILEGE = "Funds Tranfer";
+const USER_TILL_TRANSFER_PRIVILEGE = "Cash transfer";
 const EDIT_INVOICE_PRIVILEGE = "Edit Invoice";
 
 function parseFunctionalities(raw) {
@@ -1130,10 +1209,10 @@ function PaymentModeBreakdown({ row, className = "" }) {
               item.pendingRemainder
                 ? "font-medium text-amber-700"
                 : item.amount > 0.05
-                  ? item.collected
-                    ? "font-medium text-emerald-700"
-                    : "font-medium text-slate-800"
-                  : "font-medium text-amber-700"
+                ? item.collected
+                  ? "font-medium text-emerald-700"
+                  : "font-medium text-slate-800"
+                : "font-medium text-amber-700"
             }
           >
             {item.pendingRemainder
@@ -1644,6 +1723,7 @@ export default function ReceivePayment() {
   const [tillDownloadKind, setTillDownloadKind] = useState(null);
   const [payBillOpen, setPayBillOpen] = useState(false);
   const [bankTransferOpen, setBankTransferOpen] = useState(false);
+  const [userTillTransferOpen, setUserTillTransferOpen] = useState(false);
   const [expenseList, setExpenseList] = useState([]);
   const [summary, setSummary] = useState({
     pending_cash: 0,
@@ -2248,22 +2328,22 @@ export default function ReceivePayment() {
     const sumAmounts = (list) =>
       list.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
     const cashQueue = pendingToday.filter(
-      (r) =>
+        (r) =>
         !isUnappliedDepositInvoice(r) &&
         matchesMethod(r.payment_type, "cash", r) &&
         needsCollectionSide(r, "cash"),
     );
     const transferQueue = pendingToday.filter(
-      (r) =>
+        (r) =>
         !isUnappliedDepositInvoice(r) &&
-        matchesMethod(r.payment_type, "transfer", r) &&
-        needsCollectionSide(r, "transfer"),
+          matchesMethod(r.payment_type, "transfer", r) &&
+          needsCollectionSide(r, "transfer"),
     );
     const cardQueue = pendingToday.filter(
-      (r) =>
+        (r) =>
         !isUnappliedDepositInvoice(r) &&
-        matchesMethod(r.payment_type, "card", r) &&
-        needsCollectionSide(r, "card"),
+          matchesMethod(r.payment_type, "card", r) &&
+          needsCollectionSide(r, "card"),
     );
 
     if (methodTab === "cash") {
@@ -2287,6 +2367,10 @@ export default function ReceivePayment() {
         pay_bills_today: Number(summary.pay_bills_cash_today) || 0,
         cash_transfers_out_today:
           Number(summary.cash_transfers_out_today) || 0,
+        user_till_transfers_in_today:
+          Number(summary.user_till_transfers_in_today) || 0,
+        user_till_transfers_out_today:
+          Number(summary.user_till_transfers_out_today) || 0,
         handed_today: Number(summary.handed_cash_today) || 0,
         retire_today: Number(
           summary.retire_cash_today ??
@@ -2571,6 +2655,8 @@ export default function ReceivePayment() {
               imprest: res.results?.imprest,
               payBills: res.results?.pay_bills,
               cashTransfersOut: res.results?.cash_transfers_out,
+              userTillIn: res.results?.user_till_transfers_in,
+              userTillOut: res.results?.user_till_transfers_out,
               handedToSafe: res.results?.handed_to_safe,
               retire: res.results?.retire,
             });
@@ -2893,12 +2979,12 @@ export default function ReceivePayment() {
     const ac = new AbortController();
     const timer = setTimeout(() => {
       const encoded = encodeURIComponent(q);
-      _fetchApi(
+    _fetchApi(
         `/account/get-ready-for-sales/${activeBusiness.id}?includeStopped=1&search=${encoded}&limit=30`,
-        (res) => {
-          setEditProductOptions(res?.results || []);
-        },
-        () => setEditProductOptions([]),
+      (res) => {
+        setEditProductOptions(res?.results || []);
+      },
+      () => setEditProductOptions([]),
         undefined,
         { signal: ac.signal },
       );
@@ -3319,6 +3405,34 @@ export default function ReceivePayment() {
     );
   }, [history, methodTab, search]);
 
+  const downloadSalesInvoiceExcel = useCallback(
+    async (row) => {
+      const code = String(row?.sale_code || "").trim();
+      if (!code) {
+        toast.error("This row has no invoice number");
+        return;
+      }
+      if (row?.kind === "customer_advance") {
+        toast.error("Customer deposits do not have a sales invoice");
+        return;
+      }
+      if (!activeBusiness?.id) {
+        toast.error("Select a business first");
+        return;
+      }
+      setDownloadingSaleCode(code);
+      try {
+        const data = await fetchSaleInvoice(code, activeBusiness.id);
+        await downloadRowsExcel(invoiceExcelPayload(data, code));
+      } catch (err) {
+        toast.error(err?.message || "Could not download Excel");
+      } finally {
+        setDownloadingSaleCode(null);
+      }
+    },
+    [activeBusiness?.id],
+  );
+
   const downloadSalesInvoice = useCallback(
     async (row) => {
       const code = String(row?.sale_code || "").trim();
@@ -3613,13 +3727,13 @@ export default function ReceivePayment() {
 
       fetchDashboard();
       if (remaining <= 0.05) {
-        toast.success(
+          toast.success(
           "Last payment (deposit) recorded — opening invoice to print",
-        );
-        removeCollectedInvoice(saleCode);
-        setSearch("");
-        setDepositConfirmRow(null);
-        setHubOpen(false);
+          );
+            removeCollectedInvoice(saleCode);
+          setSearch("");
+      setDepositConfirmRow(null);
+      setHubOpen(false);
         openCompletedInvoicePrint(saleCode);
         return;
       }
@@ -3729,15 +3843,15 @@ export default function ReceivePayment() {
         // Mixed modes: leave amount blank so any portion can be entered —
         // except when only one collect side remains (e.g. after deposit applied),
         // then pre-fill the full leftover so Confirm is ready.
-        const due = Number(snapshot.amount) || 0;
+          const due = Number(snapshot.amount) || 0;
         const sp = snapshot.split_progress || {};
         const collected = Number(sp.collected_total) || 0;
         const creditAlloc = Number(sp.credit_allocated) || 0;
-        const leftover = Math.max(
-          0,
-          Number((due - collected - creditAlloc).toFixed(2)),
-        );
-        const fill = leftover > 0.05 ? leftover : due;
+          const leftover = Math.max(
+            0,
+            Number((due - collected - creditAlloc).toFixed(2)),
+          );
+          const fill = leftover > 0.05 ? leftover : due;
         const modes = rowPaymentModes(snapshot);
         const openModes = [];
         if (
@@ -3764,14 +3878,14 @@ export default function ReceivePayment() {
 
         if (rowCollectsAsSplit(snapshot) && !isLastOnly) {
           setCashAmount("");
-          setTransferAmount("");
+            setTransferAmount("");
         } else {
           const side =
             lastSide ||
             (pt === "card" || methodTab === "card"
               ? "card"
               : pt === "transfer" ||
-                  pt === "bank" ||
+            pt === "bank" ||
                   methodTab === "transfer"
                 ? "transfer"
                 : "cash");
@@ -4402,13 +4516,13 @@ export default function ReceivePayment() {
       for (const leg of legs) {
         if (!leg.bank?.id) {
           toast.error("Select a bank account for each transfer amount");
-          return;
-        }
-        splits.push({
-          mode: "bank",
+        return;
+      }
+      splits.push({
+        mode: "bank",
           amount: leg.amount,
           bankAccount: leg.bank,
-        });
+      });
       }
     }
 
@@ -4804,8 +4918,8 @@ export default function ReceivePayment() {
       return collectionSide === "transfer"
         ? transferLegsTotal
         : collectionSide === "card"
-          ? parseFormattedAmount(transferAmount)
-          : parseFormattedAmount(cashAmount);
+        ? parseFormattedAmount(transferAmount)
+        : parseFormattedAmount(cashAmount);
     }
     if (showCashFields) {
       const v = parseFormattedAmount(cashAmount);
@@ -4846,6 +4960,7 @@ export default function ReceivePayment() {
   const canReconcileCollections = canUseHeaderAction(RECONCILIATION_PRIVILEGE);
   const canImprest = canUseHeaderAction(IMPREST_PRIVILEGE);
   const canPayBill = canUseHeaderAction(PAY_BILL_PRIVILEGE);
+  const canUserTillTransfer = canUseHeaderAction(USER_TILL_TRANSFER_PRIVILEGE);
   // Cash collectors get inter-bank transfer from the cash till.
   const canBankTransfer =
     methodTab === "cash" ||
@@ -4882,8 +4997,8 @@ export default function ReceivePayment() {
   return (
     <div className="min-h-full bg-[#f5f7fb] px-4 py-5 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
               Verification Points
             </h1>
@@ -4891,7 +5006,7 @@ export default function ReceivePayment() {
               Collect invoice payments. Apply Deposit uses prepaid customer funds (including credit notes).
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
             {canOpenCollectionReconciliation ? (
             <Link
               to="/app/payments/collection-reconciliation"
@@ -4900,6 +5015,16 @@ export default function ReceivePayment() {
               <ClipboardCheck className="h-4 w-4" />
               Collection Reconciliation
             </Link>
+            ) : null}
+            {canUserTillTransfer ? (
+            <button
+              type="button"
+              onClick={() => setUserTillTransferOpen(true)}
+              className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+            >
+              <ArrowRightLeft className="h-4 w-4" />
+              Cash transfer
+            </button>
             ) : null}
             {canDiscountCollection ? (
             <Link
@@ -5103,8 +5228,8 @@ export default function ReceivePayment() {
                     ? "Credits applied today"
                     : "Credits applied"
                   : historyFrom === todayYmd && historyTo === todayYmd
-                    ? "Deposits applied today"
-                    : "Deposits applied"}
+                  ? "Deposits applied today"
+                  : "Deposits applied"}
               </div>
               <p className="mt-2 text-2xl font-semibold tabular-nums text-emerald-700">
                 ₦{formatNumber1(viewSummary.applied_deposit_today)}
@@ -5296,9 +5421,9 @@ export default function ReceivePayment() {
                     ? "apply deposit"
                     : methodTab === "apply_credit"
                       ? "apply credit"
-                      : methodTab === "discount"
-                        ? "discount approval"
-                        : methodTab === "transfer"
+                    : methodTab === "discount"
+                      ? "discount approval"
+                      : methodTab === "transfer"
                           ? "transfer payment"
                           : methodTab === "card"
                             ? "POS payment"
@@ -5435,14 +5560,14 @@ export default function ReceivePayment() {
                             }
                             if (
                               Math.abs(
-                                Number(row.invoice_amount ?? row.amount) -
-                                  Number(row.amount),
+                            Number(row.invoice_amount ?? row.amount) -
+                              Number(row.amount),
                               ) > 0.05
                             ) {
                               return (
-                                <div className="mt-0.5 text-[11px] font-medium text-amber-800">
-                                  Due now ₦{formatNumber1(row.amount)}
-                                </div>
+                            <div className="mt-0.5 text-[11px] font-medium text-amber-800">
+                              Due now ₦{formatNumber1(row.amount)}
+                            </div>
                               );
                             }
                             return null;
@@ -5475,7 +5600,7 @@ export default function ReceivePayment() {
                                     : "No deposit available — Apply is blocked"
                                   : methodTab === "apply_credit"
                                     ? "Apply credit"
-                                    : "Apply deposit"
+                                  : "Apply deposit"
                               }
                               onClick={() => openHub(row, "deposit")}
                               className="inline-flex items-center gap-1.5 rounded-md bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
@@ -5588,9 +5713,9 @@ export default function ReceivePayment() {
                   ? "deposit applications"
                   : methodTab === "apply_credit"
                     ? "credit applications"
-                    : methodTab === "discount"
-                      ? "discounted invoices"
-                      : "payments"}{" "}
+                  : methodTab === "discount"
+                    ? "discounted invoices"
+                    : "payments"}{" "}
               for{" "}
               {historyFrom === historyTo
                 ? moment(historyFrom).format("DD MMM YYYY")
@@ -5684,20 +5809,20 @@ export default function ReceivePayment() {
                           <span className="text-xs text-slate-400">—</span>
                         ) : (
                           <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                          <button
-                            type="button"
+                            <button
+                              type="button"
                             onClick={() => openCompletedInvoicePrint(row.sale_code)}
                             title="Print sales invoice"
                             className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                           >
                             <Printer className="h-3.5 w-3.5" />
                             Print
-                          </button>
+                            </button>
                           <button
                             type="button"
                             onClick={() => downloadSalesInvoice(row)}
                             disabled={downloadingSaleCode === row.sale_code}
-                            title="Download sales invoice"
+                            title="Download PDF"
                             className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {downloadingSaleCode === row.sale_code ? (
@@ -5705,7 +5830,17 @@ export default function ReceivePayment() {
                             ) : (
                               <Download className="h-3.5 w-3.5" />
                             )}
-                            Download
+                            PDF
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => downloadSalesInvoiceExcel(row)}
+                            disabled={downloadingSaleCode === row.sale_code}
+                            title="Download Excel"
+                            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <FileSpreadsheet className="h-3.5 w-3.5" />
+                            Excel
                           </button>
                           </div>
                         )}
@@ -6138,16 +6273,16 @@ export default function ReceivePayment() {
 
                     {showTransferFields ? (
                       <div className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <label className="text-sm font-medium text-slate-700">
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="text-sm font-medium text-slate-700">
                             Pay Through (Transfer)
-                          </label>
+                              </label>
                           <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => fillAllRemaining("transfer")}
-                              className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-[var(--aa-navy)] hover:bg-slate-50"
-                            >
+                              <button
+                                type="button"
+                                onClick={() => fillAllRemaining("transfer")}
+                                className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-[var(--aa-navy)] hover:bg-slate-50"
+                              >
                               All (₦
                               {formatNumber1(
                                 suggestedPortion > 0.05
@@ -6163,8 +6298,8 @@ export default function ReceivePayment() {
                             >
                               <Plus className="h-3 w-3" />
                               Add bank
-                            </button>
-                          </div>
+                              </button>
+                            </div>
                         </div>
                         <p className="text-[11px] leading-relaxed text-slate-500">
                           Split across banks if needed — e.g. ₦20,000 to UBA and
@@ -6208,10 +6343,10 @@ export default function ReceivePayment() {
                                     <Trash2 className="h-3 w-3" />
                                     Remove
                                   </button>
-                                ) : null}
+                        ) : null}
                               </div>
-                              <Select
-                                value={
+                        <Select
+                          value={
                                   leg.bankId ? String(leg.bankId) : undefined
                                 }
                                 onValueChange={(val) =>
@@ -6223,21 +6358,21 @@ export default function ReceivePayment() {
                                 <SelectTrigger
                                   className={payThroughSelectTriggerClass}
                                 >
-                                  <SelectValue placeholder="Select bank account…" />
-                                </SelectTrigger>
+                            <SelectValue placeholder="Select bank account…" />
+                          </SelectTrigger>
                                 <SelectContent
                                   className={payThroughSelectContentClass}
                                 >
                                   {transferBankList.map((b) => (
-                                    <SelectItem
-                                      key={String(b.id)}
-                                      value={String(b.id)}
-                                    >
-                                      {bankPayThroughLabel(b)}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
+                              <SelectItem
+                                key={String(b.id)}
+                                value={String(b.id)}
+                              >
+                                {bankPayThroughLabel(b)}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                               {transferBankList.length === 0 ? (
                                 <p className="text-[11px] text-amber-700">
                                   No bank account with type Bank. Set Type to Bank in Admin → Settings → Bank setup.
@@ -6501,8 +6636,8 @@ export default function ReceivePayment() {
 
                   {hubAction === "view" && selected?.sale_code ? (
                     <>
-                    <button
-                      type="button"
+                        <button
+                          type="button"
                       onClick={() => openCompletedInvoicePrint(selected.sale_code)}
                       className="inline-flex items-center gap-2 rounded-md bg-[var(--aa-navy)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
                     >
@@ -6530,8 +6665,8 @@ export default function ReceivePayment() {
                         <Wallet className="h-4 w-4" />
                       )}
                       {`Confirm ₦${formatNumber1(
-                        parseFormattedAmount(depositAmount) ||
-                          depositApplyPreview(selected).apply,
+                              parseFormattedAmount(depositAmount) ||
+                                depositApplyPreview(selected).apply,
                       )} deposit`}
                     </button>
                   ) : null}
@@ -6787,7 +6922,7 @@ export default function ReceivePayment() {
                   approval.
                 </p>
               ) : null}
-              </div>
+            </div>
           ) : null}
 
           <DialogFooter className="gap-2 sm:gap-0">
@@ -7394,10 +7529,13 @@ export default function ReceivePayment() {
         imprestTotal={viewSummary.imprest_today || 0}
         payBillTotal={viewSummary.pay_bills_today || 0}
         cashTransferOutTotal={viewSummary.cash_transfers_out_today || 0}
+        userTillInTotal={viewSummary.user_till_transfers_in_today || 0}
+        userTillOutTotal={viewSummary.user_till_transfers_out_today || 0}
         pendingCount={viewSummary.pending_count || 0}
         canImprest={canImprest}
         canPayBill={canPayBill}
         canBankTransfer={canBankTransfer}
+        canUserTillTransfer={canUserTillTransfer}
         onImprest={() => {
           setTillHubOpen(false);
           setImprestOpen(true);
@@ -7409,6 +7547,10 @@ export default function ReceivePayment() {
         onBankTransfer={() => {
           setTillHubOpen(false);
           setBankTransferOpen(true);
+        }}
+        onUserTillTransfer={() => {
+          setTillHubOpen(false);
+          setUserTillTransferOpen(true);
         }}
         onViewCollected={() => {
           setTillHubOpen(false);
@@ -7460,6 +7602,13 @@ export default function ReceivePayment() {
         defaultRemarks="Till: Cash Exchange"
         title="Inter-bank transfer"
         description="Move cash from the till to a bank account. Amount reduces total cash to retire."
+        onSuccess={fetchDashboard}
+      />
+      <TillUserTransferDialog
+        open={userTillTransferOpen}
+        onOpenChange={setUserTillTransferOpen}
+        facilityId={activeBusiness?.id}
+        user={user}
         onSuccess={fetchDashboard}
       />
 
