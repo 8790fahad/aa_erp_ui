@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   CheckCircle,
   Upload,
+  Fingerprint,
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
@@ -32,7 +33,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { useSelector } from "react-redux";
-import { _fetchApi } from "@/redux/actions/api";
+import { _fetchApi, apiURL } from "@/redux/actions/api";
 import { useNavigate } from "react-router-dom";
 import { getAaBrandColors } from "@/lib/aaBrand";
 
@@ -68,6 +69,9 @@ const EmployeeList = ({
   const [selectedForStatus, setSelectedForStatus] = useState(null);
   const [statusReason, setStatusReason] = useState("");
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
+  const [enrollEmployee, setEnrollEmployee] = useState(null);
+  const [enrolling, setEnrolling] = useState(false);
+  const [enrollMessage, setEnrollMessage] = useState("");
 
 
   useEffect(() => {
@@ -79,7 +83,7 @@ const EmployeeList = ({
     setLoading(true);
     const params = new URLSearchParams({
       page: currentPage,
-      limit: 50, // Increase limit for local filtering
+      limit: 200,
       facilityId: activeBusiness?.id || user?.facilityId,
       includeInvestment: "0",
     });
@@ -160,12 +164,20 @@ const EmployeeList = ({
     let filtered = employees;
 
     if (searchTerm) {
-      filtered = filtered.filter(emp =>
-        emp.firstName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        emp.lastName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        emp.employeeId?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        emp.designation?.toLowerCase().includes(searchTerm.toLowerCase())
-      );
+      const query = searchTerm.toLowerCase().trim();
+      filtered = filtered.filter((emp) => {
+        const fullName = `${emp.firstName || ""} ${emp.lastName || ""}`
+          .replace(/\s+/g, " ")
+          .trim()
+          .toLowerCase();
+        return (
+          fullName.includes(query) ||
+          emp.firstName?.toLowerCase().includes(query) ||
+          emp.lastName?.toLowerCase().includes(query) ||
+          emp.employeeId?.toLowerCase().includes(query) ||
+          emp.designation?.toLowerCase().includes(query)
+        );
+      });
     }
 
     if (selectedDepartment) {
@@ -184,6 +196,57 @@ const EmployeeList = ({
 
     setFilteredEmployees(filtered);
   }, [employees, searchTerm, selectedDepartment, selectedStatus, personFilter]);
+
+  const devicePin = (employeeId) => {
+    const matches = String(employeeId || "").match(/\d+/g);
+    return matches && matches.length ? matches[matches.length - 1] : "";
+  };
+
+  const startFingerprintEnroll = async () => {
+    if (!enrollEmployee) return;
+    setEnrolling(true);
+    setEnrollMessage("");
+    try {
+      const facilityId = activeBusiness?.id || user?.facilityId;
+      const apiPing = await fetch(`${apiURL}/health`);
+      const apiData = await apiPing.json().catch(() => ({}));
+      if (!apiPing.ok || !apiData.ok || !apiData.features?.zktecoEnroll) {
+        throw new Error(
+          "API is running an older version. Restart the AA ERP API, then try enroll again.",
+        );
+      }
+      const response = await fetch(
+        `${apiURL}/api/hr/zkteco/employees/${enrollEmployee.id}/enroll`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            authorization: localStorage.getItem("@@__token") || "",
+          },
+          body: JSON.stringify({ facilityId }),
+        },
+      );
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 404 || data.message === "Route not found") {
+        throw new Error(
+          "API is running an older version. Restart the AA ERP API, then try enroll again.",
+        );
+      }
+      if (!data.success) {
+        throw new Error(data.message || "Could not start fingerprint enrollment");
+      }
+      setEnrollMessage(
+        data.message ||
+          `Place the finger on the device for ${devicePin(enrollEmployee.employeeId)}`,
+      );
+      toast.success("Device is ready for fingerprint enrollment");
+    } catch (error) {
+      setEnrollMessage(error.message || "Could not connect to the device");
+      toast.error(error.message || "Could not connect to the device");
+    } finally {
+      setEnrolling(false);
+    }
+  };
 
   const handleRowClick = (id) => {
     navigate(`/app/admin/hr/employees/${id}`);
@@ -466,7 +529,17 @@ const EmployeeList = ({
                                       />
                                     </div>
                      
-                                   <button 
+                                   <button
+                                     onClick={() => {
+                                       setEnrollEmployee(person);
+                                       setEnrollMessage("");
+                                     }}
+                                     className="p-2 text-slate-400 hover:opacity-90 rounded-xl transition-all"
+                                     title="Add fingerprint"
+                                   >
+                                    <Fingerprint size={18} />
+                                  </button>
+                                  <button 
                                      onClick={() => handleRowClick(person.id)}
                                      className="p-2 text-slate-400 hover:opacity-90 rounded-xl transition-all"
                                      title="View Details"
@@ -736,6 +809,65 @@ const EmployeeList = ({
           </div>
         </div>
       )}
+
+      {enrollEmployee ? (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-xl">
+            <div className="p-5 border-b flex items-center gap-3">
+              <div
+                className="h-10 w-10 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: primarySoft, color: primaryColor }}
+              >
+                <Fingerprint className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black uppercase tracking-widest">
+                  Add fingerprint
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {enrollEmployee.firstName} {enrollEmployee.lastName} · device ID{" "}
+                  {devicePin(enrollEmployee.employeeId) || "—"}
+                </p>
+              </div>
+            </div>
+            <div className="p-5 space-y-3 text-sm text-slate-600">
+              <p>
+                This connects to the attendance device and asks it to enroll the
+                thumbprint for this employee.
+              </p>
+              <p>
+                After you click Connect, place the same finger on the device 3
+                times.
+              </p>
+              {enrollMessage ? (
+                <p className="text-xs bg-slate-50 rounded-lg px-3 py-2">
+                  {enrollMessage}
+                </p>
+              ) : null}
+            </div>
+            <div className="p-4 bg-slate-50 border-t flex gap-3">
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => {
+                  setEnrollEmployee(null);
+                  setEnrollMessage("");
+                }}
+              >
+                Close
+              </Button>
+              <Button
+                className="flex-1 text-white"
+                style={{ backgroundColor: primaryColor }}
+                disabled={enrolling}
+                onClick={startFingerprintEnroll}
+              >
+                {enrolling ? "Connecting..." : "Connect to device"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 };

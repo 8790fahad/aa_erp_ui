@@ -108,7 +108,12 @@ const AttendanceClock = ({ employee, isSecurityGate = false }) => {
       const response = await fetch(
         `/api/hr/public-holidays/check?facilityId=${encodeURIComponent(facilityId)}&date=${
           date.toISOString().split("T")[0]
-        }`
+        }`,
+        {
+          headers: {
+            authorization: localStorage.getItem("@@__token") || "",
+          },
+        },
       );
       const data = await response.json();
       setIsPublicHoliday(data.isHoliday || false);
@@ -122,7 +127,12 @@ const AttendanceClock = ({ employee, isSecurityGate = false }) => {
     if (!facilityId) return;
     try {
       const response = await fetch(
-        `/api/hr/leave-types?facilityId=${encodeURIComponent(facilityId)}`
+        `/api/hr/leave-types?facilityId=${encodeURIComponent(facilityId)}`,
+        {
+          headers: {
+            authorization: localStorage.getItem("@@__token") || "",
+          },
+        },
       );
       const data = await response.json();
       if (data.success) {
@@ -140,7 +150,12 @@ const AttendanceClock = ({ employee, isSecurityGate = false }) => {
   const checkEmployeeLeaveStatus = async (employeeId, facilityId, date) => {
     try {
       const response = await fetch(
-        `/api/hr/leaves?employeeId=${employeeId}&facilityId=${facilityId}&startDate=${date}&endDate=${date}&status=Approved`
+        `/api/hr/leaves?employeeId=${employeeId}&facilityId=${facilityId}&startDate=${date}&endDate=${date}&status=Approved`,
+        {
+          headers: {
+            authorization: localStorage.getItem("@@__token") || "",
+          },
+        },
       );
       const data = await response.json();
 
@@ -167,7 +182,12 @@ const AttendanceClock = ({ employee, isSecurityGate = false }) => {
     try {
       const today = new Date().toISOString().split("T")[0];
       const response = await fetch(
-        `/api/hr/attendance/report?facilityId=${encodeURIComponent(facilityId)}&employeeId=${targetEmployeeId}&startDate=${today}&endDate=${today}`
+        `/api/hr/attendance/report?facilityId=${encodeURIComponent(facilityId)}&employeeId=${targetEmployeeId}&startDate=${today}&endDate=${today}`,
+        {
+          headers: {
+            authorization: localStorage.getItem("@@__token") || "",
+          },
+        },
       );
       const data = await response.json();
 

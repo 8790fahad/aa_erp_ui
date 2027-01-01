@@ -1021,7 +1021,7 @@ const EmployeeForm = ({
                 placeholder="e.g. EMP-0001 or badge number"
               />
               <p className="text-xs text-gray-500 mt-1">
-                Used for attendance ID card scanning. Leave blank to auto-generate.
+                Used for attendance ID card scanning. ZKTeco can use only the number, e.g. 0027 for EMP-0027. Leave blank to auto-generate.
               </p>
               {errors.employeeId && (
                 <p className="text-red-500 text-sm mt-1">{errors.employeeId}</p>

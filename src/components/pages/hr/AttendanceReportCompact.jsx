@@ -60,7 +60,11 @@ const AttendanceReportCompact = ({ onViewFullReport }) => {
         endDate: today,
       });
 
-      const response = await fetch(`/api/hr/attendance/report?${params}`);
+      const response = await fetch(`/api/hr/attendance/report?${params}`, {
+        headers: {
+          authorization: localStorage.getItem("@@__token") || "",
+        },
+      });
 
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);

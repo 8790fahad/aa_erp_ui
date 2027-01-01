@@ -5,7 +5,9 @@ import AttendanceClock from "./AttendanceClock";
 import AttendanceReportCompact from "./AttendanceReportCompact";
 import AttendanceBulkUpload from "./AttendanceBulkUpload";
 import AttendanceReport from "./AttendanceReport";
-import { Clock, UploadCloud, History } from "lucide-react";
+import AttendanceMonthlyReport from "./AttendanceMonthlyReport";
+import AttendanceDeviceConfig from "./AttendanceDeviceConfig";
+import { Clock, UploadCloud, History, Fingerprint, CalendarDays } from "lucide-react";
 import { getAaBrandColors } from "@/lib/aaBrand";
 
 const AttendanceManagement = () => {
@@ -45,6 +47,8 @@ const AttendanceManagement = () => {
               { value: "live", label: "Live Attendance", icon: Clock },
               { value: "manual", label: "Manual Upload", icon: UploadCloud },
               { value: "history", label: "History", icon: History },
+              { value: "month", label: "Month Report", icon: CalendarDays },
+              { value: "device", label: "Device Config", icon: Fingerprint },
             ].map(({ value, label, icon: Icon }) => {
               const active = activeTab === value;
               return (
@@ -101,6 +105,20 @@ const AttendanceManagement = () => {
               className="mt-0 animate-in fade-in duration-500"
             >
               <AttendanceReport />
+            </TabsContent>
+
+            <TabsContent
+              value="month"
+              className="mt-0 animate-in fade-in duration-500"
+            >
+              <AttendanceMonthlyReport />
+            </TabsContent>
+
+            <TabsContent
+              value="device"
+              className="mt-0 animate-in fade-in duration-500"
+            >
+              <AttendanceDeviceConfig />
             </TabsContent>
           </div>
       </Tabs>
